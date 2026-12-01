@@ -1,19 +1,49 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { cubicOut } from 'svelte/easing';
+  import type { TransitionConfig } from 'svelte/transition';
   import type { ContentItem } from '@/types/content';
   import { isTVShow } from '@/types/content';
   import { resolveBackdrop, resolveLogo } from '@/utils/helpers';
 
-  let { item, clientEndpoint, children, immersive = false, expanded = true, previewEnabled = true, fullscreenEligible = false, onImmersiveChange }: {
+  export type HeroDirection = 'left' | 'right' | 'none';
+
+  let { item, clientEndpoint, children, direction = 'none', immersive = false, expanded = true, previewEnabled = true, fullscreenEligible = false, onImmersiveChange }: {
     item: ContentItem;
     clientEndpoint?: string;
     children?: Snippet;
+    /** Sentido del cambio de slide: 'right' entra por la derecha, 'left' por la izquierda. */
+    direction?: HeroDirection;
     immersive?: boolean;
     expanded?: boolean;
     previewEnabled?: boolean;
     fullscreenEligible?: boolean;
     onImmersiveChange?: (active: boolean) => void;
   } = $props();
+
+  // Transición compartida: todo el bloque entra desde el lado hacia el que se
+  // desliza (Prime Video). Sin delays: título y descripción se mueven juntos.
+  // Solo transform/opacity.
+  function heroSlide(
+    _node: Element,
+    { dir = 'none', distance = 40, duration = 420, scaleFrom = 1 }: {
+      dir?: HeroDirection;
+      distance?: number;
+      duration?: number;
+      scaleFrom?: number;
+    } = {},
+  ): TransitionConfig {
+    const sign = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    return {
+      duration,
+      easing: cubicOut,
+      css: (t, u) => `opacity:${Math.min(1, t * 1.25)};transform:translate3d(${(u * sign * distance) / 16}rem,0,0) scale(${1 - u * (1 - scaleFrom)});`,
+    };
+  }
+
+  const textSlide = { distance: 44, duration: 420 } as const;
+
+  const exitDir = $derived<HeroDirection>(direction === 'left' ? 'right' : direction === 'right' ? 'left' : 'none');
 
   const backdrop = $derived(
     resolveBackdrop(
@@ -65,7 +95,6 @@
   });
 
   let displayedBackdrop = $state<string | null>(null);
-  let isArtworkLoaded = $state(false);
 
   let showTrailer = $state(false);
   let isVideoPlaying = $state(false);
@@ -85,21 +114,16 @@
     const nextUrl = backdrop;
     if (!nextUrl) {
       displayedBackdrop = null;
-      isArtworkLoaded = false;
       return;
     }
 
     let active = true;
     const img = new Image();
     img.onload = () => {
-      if (!active) return;
-      displayedBackdrop = nextUrl;
-      isArtworkLoaded = true;
+      if (active) displayedBackdrop = nextUrl;
     };
     img.onerror = () => {
-      if (!active) return;
-      displayedBackdrop = null;
-      isArtworkLoaded = false;
+      if (active) displayedBackdrop = null;
     };
     img.src = nextUrl;
 
@@ -161,15 +185,17 @@
 </script>
 
 <section class="presentation" class:immersive class:fullscreen class:trailer={showTrailer} class:compact={immersive && !expanded} aria-label={item.title}>
-  {#if displayedBackdrop}
-    <img
-      class="artwork"
-      class:loaded={isArtworkLoaded}
-      src={displayedBackdrop}
-      alt=""
-      decoding="async"
-    />
-  {/if}
+  {#key displayedBackdrop}
+    {#if displayedBackdrop}
+      <div
+        class="artwork-layer"
+        in:heroSlide={{ dir: direction, distance: 24, duration: 520, scaleFrom: 1.04 }}
+        out:heroSlide={{ dir: exitDir, distance: 20, duration: 300 }}
+      >
+        <img class="artwork" src={displayedBackdrop} alt="" decoding="async" />
+      </div>
+    {/if}
+  {/key}
 
   {#if trailerUrl && showTrailer}
     <div class="trailer-canvas">
@@ -199,35 +225,40 @@
   <div class="shade" aria-hidden="true"></div>
 
   <div class="information">
-    <div class="identity">
-      {#key item.id}
-        {#if logo && failedLogo !== logo}
-          <img class="title-logo" src={logo} alt={item.title} onerror={() => { failedLogo = logo; }} />
-        {:else}
-          <h1>{item.title}</h1>
+    {#key item.id}
+      <!-- Un solo bloque animado: título, metadata y sinopsis se deslizan
+           juntos. Sin `out:`, el bloque anterior se retira en el mismo frame
+           y no aparece duplicado durante la transición. -->
+      <div class="hero-copy" in:heroSlide={{ dir: direction, ...textSlide }}>
+        <div class="identity">
+          {#if logo && failedLogo !== logo}
+            <img class="title-logo" src={logo} alt={item.title} onerror={() => { failedLogo = logo; }} />
+          {:else}
+            <h1>{item.title}</h1>
+          {/if}
+        </div>
+        {#if badge}
+          <p class="badge">{badge}</p>
         {/if}
-      {/key}
-    </div>
-    {#if badge}
-      <p class="badge">{badge}</p>
-    {/if}
-    <div class="metadata">
-      {#if item.year}
-        <span>{item.year}</span>
-      {/if}
-      {#if duration}
-        {#if item.year}<span class="sep">•</span>{/if}
-        <span>{duration}</span>
-      {/if}
-      {#each genres as genre, genreIndex}
-        {#if item.year || duration || genreIndex > 0}<span class="sep">•</span>{/if}
-        <span>{genre}</span>
-      {/each}
-      {#if rating}
-        <span class="rating">{rating}</span>
-      {/if}
-    </div>
-    <p class="synopsis">{item.description ?? ''}</p>
+        <div class="metadata">
+          {#if item.year}
+            <span>{item.year}</span>
+          {/if}
+          {#if duration}
+            {#if item.year}<span class="sep">•</span>{/if}
+            <span>{duration}</span>
+          {/if}
+          {#each genres as genre, genreIndex}
+            {#if item.year || duration || genreIndex > 0}<span class="sep">•</span>{/if}
+            <span>{genre}</span>
+          {/each}
+          {#if rating}
+            <span class="rating">{rating}</span>
+          {/if}
+        </div>
+        <p class="synopsis">{item.description ?? ''}</p>
+      </div>
+    {/key}
     <div class="actions">
       {@render children?.()}
     </div>
@@ -236,7 +267,7 @@
 
 <style>
   .presentation { position: relative; isolation: isolate; height: var(--browse-stage-height, 23.3333rem); min-height: 13.3333rem; background: var(--color-bg); overflow: hidden; }
-  .artwork, .trailer-canvas {
+  .artwork-layer, .trailer-canvas {
     position: absolute; top: 0; right: 0;
     width: 58rem; height: 100%;
     /* Fundidos largos en ambos ejes: el arte entra desde la derecha y se
@@ -247,11 +278,22 @@
     mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,.35) 9%, black 26%), linear-gradient(to top, transparent 0%, rgba(0,0,0,.35) 16%, rgba(0,0,0,.78) 36%, black 58%);
     mask-composite: intersect;
   }
-  .artwork { object-fit: cover; object-position: right 30%; opacity: 0; transition: opacity 450ms ease-out; }
-  .artwork.loaded { opacity: 1; }
+  /* El layer recibe la transición direccional; el img hace un paneo lento
+     continuo (Prime Video). Separarlos evita que ambos transform compitan. */
+  .artwork-layer { overflow: hidden; will-change: transform, opacity; }
+  .artwork {
+    display: block; width: 100%; height: 100%; object-fit: cover; object-position: right 30%;
+    animation: hero-image-pan 16s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  @keyframes hero-image-pan {
+    from { transform: scale(1.03) translateX(-1%); }
+    to { transform: scale(1.09) translateX(3%); }
+  }
+  :global(body.app-quality-lite) .artwork { animation: none; }
   /* Con tráiler, el backdrop se oculta: si quedaba debajo del video, el
      video se veía "fusionado"/semitransparente sobre la imagen. */
-  .trailer .artwork.loaded { opacity: 0; }
+  .trailer .artwork-layer { opacity: 0; }
   .trailer-canvas {
     width: var(--tv-screen-width, 80rem); height: var(--tv-screen-height, 45rem); transform-origin: right top; transform: scale(.72); z-index: 1; pointer-events: none; transition: transform 280ms ease-out;
     /* El video NO hereda el fundido largo del backdrop: interior opaco y
@@ -272,6 +314,7 @@
      con la mitad inferior vacía. En Home, --hero-overlap/--hero-shelf-creep
      reservan el espacio que las filas ocupan por delante del backdrop. */
   .information { position: relative; z-index: 3; height: 100%; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; padding: calc(var(--topnav-h) + 0.6667rem) 0 calc(1.25rem + var(--hero-overlap, 0rem)) var(--browse-inset, var(--tv-content-inset)); max-width: 34rem; width: 100%; box-sizing: border-box; transition: transform 240ms ease-out; }
+  .hero-copy { display: flex; flex-direction: column; align-items: flex-start; width: 100%; }
   .compact .information { padding-bottom: calc(1.25rem + var(--hero-overlap, 0rem) + var(--hero-shelf-creep, 0rem)); }
   .identity { height: 4.5rem; flex: 0 0 4.5rem; display: flex; align-items: center; margin-bottom: .60rem; width: 100%; overflow: hidden; }
   .title-logo { display: block; width: 19rem; max-width: 100%; height: 100%; object-fit: contain; object-position: left bottom; }

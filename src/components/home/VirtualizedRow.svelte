@@ -62,14 +62,15 @@
   // initTvScale antes de montar), lo predecimos aquí y computeMetrics()
   // solo ajusta después si la medición real difiere unos píxeles.
   function getPredictedMetrics() {
-    const fallback = { rem: 16, itemWidth: 0, itemGap: 0, viewportWidth: 0 };
+    const fallback = { rem: 16, itemWidth: 0, itemGap: 0.75, viewportWidth: 0 };
     if (typeof document === 'undefined' || typeof window === 'undefined') return fallback;
     const rootStyle = getComputedStyle(document.documentElement);
     const rem = parseFloat(rootStyle.fontSize) || 16;
     const screenWRem = parseFloat(rootStyle.getPropertyValue('--tv-screen-width')) || window.innerWidth / rem;
     const insetRem = parseFloat(rootStyle.getPropertyValue('--tv-content-inset')) || 4;
-    const gapRem = parseFloat(rootStyle.getPropertyValue('--tv-card-gap')) || 1.25;
-    const cardWRem = (screenWRem - insetRem * 2 - 5) / 4.6;
+    const gapRem = parseFloat(rootStyle.getPropertyValue('--tv-card-gap')) || 0.75;
+    // Misma fórmula que --tv-browse-card-width en index.css.
+    const cardWRem = (screenWRem - insetRem * 2) / 5.1 - gapRem;
     return {
       rem,
       itemWidth: cardWRem * rem,
@@ -82,10 +83,9 @@
   const predicted = getPredictedMetrics();
   const predictedStep = predicted.itemWidth + predicted.itemGap;
   const rememberedIndex = initialItemId ? items.findIndex((item) => item.id === initialItemId) : -1;
-  const predictedMaxScroll = Math.max(
-    0,
-    items.length * predictedStep - predicted.itemGap - predicted.viewportWidth + predicted.viewportWidth * 0.4,
-  );
+  // Ancla fija: el último item también puede llegar al borde de inicio
+  // (equivalente al OverExtendItemDecoration de Prime Video).
+  const predictedMaxScroll = Math.max(0, (items.length - 1) * predictedStep);
 
   let viewportEl = $state<HTMLDivElement | null>(null);
   let scrollLeft = $state(
@@ -105,8 +105,8 @@
 
   function getMaxScroll() {
     const step = getStep();
-    const totalW = items.length * step - itemGap;
-    return Math.max(0, totalW - viewportWidth + viewportWidth * 0.4);
+    if (step <= 0) return 0;
+    return Math.max(0, (items.length - 1) * step);
   }
 
   function getVisibleRange() {
@@ -145,7 +145,7 @@
     viewportWidth = viewportEl.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
 
     const track = viewportEl.querySelector<HTMLElement>('[data-virtual-track]');
-    itemGap = track ? parseFloat(getComputedStyle(track).columnGap) || 1.25 * remSize : 1.25 * remSize;
+    itemGap = track ? parseFloat(getComputedStyle(track).columnGap) || 0.75 * remSize : 0.75 * remSize;
 
     metricsMeasured = true;
     const remembered = items.findIndex(item => item.id === initialItemId);
@@ -239,31 +239,16 @@
             return true;
           },
           onFocus: () => {
+            // El estado visual se gobierna solo con [data-focused] desde CSS:
+            // cero writes inline por tecla y los tiers lite/standard se respetan.
             card.setAttribute('data-focused', 'true');
-            card.style.opacity = '1';
-            card.style.filter = 'none';
             viewportEl?.setAttribute('data-focused-child', 'true');
-            const thumb = card.querySelector<HTMLElement>('.home-card-thumb');
-            if (thumb) {
-              thumb.style.borderColor = '#fff';
-              thumb.style.transform = 'scale(1.03)';
-              thumb.style.filter = 'brightness(1.08)';
-              thumb.style.boxShadow = '0 18px 45px rgba(0, 0, 0, .7)';
-            }
-            const desc = card.querySelector<HTMLElement>('.home-card-desc');
-            if (desc) {
-              desc.style.transition = 'opacity 200ms ease, transform 200ms ease';
-              desc.style.opacity = '1';
-              desc.style.transform = 'translateY(0)';
-            }
-            card.style.zIndex = '2';
             const currentIndex = items.findIndex((candidate) => candidate.id === itemId);
             const currentItem = currentIndex >= 0 ? items[currentIndex] : undefined;
             if (!currentItem) return;
             const ambientUrl = resolveBackdrop(currentItem.images, currentItem.banner_resized ?? currentItem.banner, clientEndpoint, 'small');
             useAmbientStore.getState().setBackdropUrl(ambientUrl ?? null);
             onCardFocus?.(currentItem, categoryIndex, key);
-            scrollToCard(currentIndex);
             if (!rowHasFocus) {
               rowHasFocus = true;
               onUpdateHasFocusedChild?.(true);
@@ -271,22 +256,6 @@
           },
           onBlur: () => {
             card.setAttribute('data-focused', 'false');
-            card.style.opacity = '';
-            card.style.filter = '';
-            const thumb = card.querySelector<HTMLElement>('.home-card-thumb');
-            if (thumb) {
-              thumb.style.borderColor = '';
-              thumb.style.transform = '';
-              thumb.style.filter = '';
-              thumb.style.boxShadow = '';
-            }
-            const desc = card.querySelector<HTMLElement>('.home-card-desc');
-            if (desc) {
-              desc.style.transition = 'opacity 150ms ease, transform 150ms ease';
-              desc.style.opacity = '0';
-              desc.style.transform = 'translateY(4px)';
-            }
-            card.style.zIndex = '';
             setTimeout(() => {
               if (viewportEl && !viewportEl.querySelector('.home-card[data-focused="true"]')) {
                 viewportEl.removeAttribute('data-focused-child');
@@ -394,7 +363,7 @@
     <div
       class="relative"
       data-virtual-track
-      style="height: calc(var(--tv-browse-card-width) * 0.5625 + 4rem); column-gap: var(--tv-card-gap); transform: translateX({-scrollLeft / remSize}rem) translateZ(0); will-change: transform; transition: transform 150ms linear;"
+      style="height: calc(var(--tv-browse-card-width) * 0.5625 + 4rem); column-gap: var(--tv-card-gap); transform: translateX({-scrollLeft / remSize}rem) translateZ(0); will-change: transform; transition: transform var(--motion-scroll) var(--ease-decelerate);"
     >
       {#each visibleItems as { item, index } (item.id)}
         {@const x = index * getStep()}
@@ -444,12 +413,16 @@
                 {#if remainLabel}<span class="home-card-sub-rem">{remainLabel}</span>{/if}
               </p>
             {:else if item.description}
-              <p class="home-card-desc" style="opacity: 0; transform: translateY(4px);">{item.description}</p>
+              <p class="home-card-desc">{item.description}</p>
             {/if}
           </div>
         </div>
       {/each}
     </div>
+
+    <!-- Cursor fijo: no se mueve con el track. La fila se desliza por debajo
+         y la card enfocada llega hasta él (comportamiento de Prime Video). -->
+    <div class="home-focus-cursor" aria-hidden="true"></div>
   </div>
 </div>
 
@@ -458,6 +431,28 @@
     margin-left: calc(var(--tv-content-inset) - .25rem);
     padding-left: .25rem;
     padding-right: var(--tv-content-inset);
+    /* Aísla el layout/pintado de la fila: el scroll del track no invalida
+       al resto de shelves (clave en WebViews de TV con poco CPU). */
+    contain: layout paint;
+  }
+
+  /* El marco de foco vive en el viewport, NO en el track:permanece clavado
+     en x=0 mientras las cards se desplazan horizontalmente por debajo. */
+  .home-focus-cursor {
+    position: absolute;
+    top: .25rem;
+    left: .25rem;
+    width: var(--tv-browse-card-width);
+    height: calc(var(--tv-browse-card-width) * 0.5625);
+    border: 0.125rem solid var(--color-focus-ring);
+    border-radius: clamp(0.5rem, 0.7vw, 0.625rem);
+    box-shadow: 0 18px 45px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(255, 255, 255, .35);
+    transform: scale(1.03) translateZ(0);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 3;
+    will-change: opacity;
+    transition: opacity var(--motion-fast) ease-out;
   }
   .home-card {
     position: absolute;

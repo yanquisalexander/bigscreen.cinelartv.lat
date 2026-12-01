@@ -22,9 +22,13 @@
   /* ── Motion tokens (compartidos por todo el TV UI) ─────────────── */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  /* Curva del scroll de foco (Prime Video usa DecelerateInterpolator
+     con duración mínima de 240ms y escala x2 sobre la duración Android). */
+  --ease-decelerate: cubic-bezier(0.25, 0.46, 0.45, 0.94);
   --motion-fast: 120ms;
   --motion-base: 220ms;
   --motion-slow: 320ms;
+  --motion-scroll: 240ms;
 }
 
 :root {
@@ -35,8 +39,10 @@
   --tv-screen-width: 80rem;
   --tv-screen-height: 45rem;
   --tv-content-inset: 4rem;
-  --tv-card-gap: 1.25rem;
-  --tv-browse-card-width: calc((var(--tv-screen-width) - var(--tv-content-inset) - var(--tv-content-inset) - 5rem) / 4.6);
+  /* Densidad de filas estilo Prime Video: gap ~0.67rem y ~5.6 cards visibles.
+     Mantenemos el inset de 4rem para no mover nav/hero/detalle. */
+  --tv-card-gap: 0.75rem;
+  --tv-browse-card-width: calc((var(--tv-screen-width) - var(--tv-content-inset) * 2) / 5.1 - var(--tv-card-gap));
 }
 
 @keyframes fade-in {
@@ -630,6 +636,7 @@ body.app-quality-standard {
   --motion-fast: 90ms;
   --motion-base: 150ms;
   --motion-slow: 220ms;
+  --motion-scroll: 140ms;
 }
 
 body.app-quality-lite {
@@ -639,6 +646,7 @@ body.app-quality-lite {
   --motion-fast: 0ms;
   --motion-base: 0ms;
   --motion-slow: 0ms;
+  --motion-scroll: 0ms;
 }
 
 body.app-quality-lite .glass {
@@ -731,13 +739,59 @@ html.pip-mode [data-debug-panel] {
 [data-focused-child="true"] .tv-focus-depth:not([data-focused="true"]),
 [data-focused-child="true"] .home-card:not([data-focused="true"]),
 [data-focused-child="true"] .top10-card:not([data-focused="true"]) {
-  opacity: 0.55;
+  /* Prime Video: alpha 0.5 para todo lo que no está en el centro (landing_hero_image_off_center_alpha). */
+  opacity: 0.5;
   filter: saturate(0.75);
 }
 
 .home-card,
 .top10-card {
   transition: opacity var(--motion-base) ease-out, filter var(--motion-base) ease-out;
+}
+
+/* Foco de las filas gobernado solo por CSS (data-focused), sin escribir estilos
+   inline desde JS en cada tecla: menos recálculos y los tiers siguen applied. */
+.home-card[data-focused="true"],
+.top10-card[data-focused="true"] {
+  opacity: 1;
+  filter: none;
+  z-index: 2;
+}
+
+/* La card solo gana brillo: el marco/sombra lo dibuja el cursor fijo del
+   viewport, para que el resaltado no viaje con la card durante el scroll. */
+.home-card[data-focused="true"] .home-card-thumb,
+.top10-card[data-focused="true"] .top10-poster {
+  filter: brightness(1.08);
+}
+
+.home-card-desc {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.home-card[data-focused="true"] .home-card-desc {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+body.app-quality-lite .home-card[data-focused="true"] .home-card-thumb,
+body.app-quality-lite .top10-card[data-focused="true"] .top10-poster {
+  filter: none;
+}
+
+/* El atributo data-focused-child se pone desde JS, así que Svelte no puede
+   verlo estáticamente: estas reglas viven aquí para que no se poden. */
+.home-row-viewport[data-focused-child="true"] .home-focus-cursor,
+.top10-viewport[data-focused-child="true"] .top10-focus-cursor {
+  opacity: 1;
+}
+
+body.app-quality-lite .home-focus-cursor,
+body.app-quality-lite .top10-focus-cursor {
+  transform: none;
+  box-shadow: none;
 }
 
 .tv-focus-depth[data-focused="true"] {

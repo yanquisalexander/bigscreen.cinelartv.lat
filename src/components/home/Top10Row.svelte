@@ -59,8 +59,8 @@
 
   function getMaxScroll() {
     const step = getStep();
-    const totalW = items.length * step - CARD_GAP;
-    return Math.max(0, totalW - viewportWidth + viewportWidth * 0.3);
+    if (step <= 0) return 0;
+    return Math.max(0, (items.length - 1) * step);
   }
 
   function getVisibleRange() {
@@ -148,12 +148,17 @@
   let rowHasFocus = false;
 
   function syncFocusables() {
-    for (const key of renderedKeys) {
-      registrar.unregister(key);
+    if (!viewportEl) {
+      for (const key of renderedKeys) registrar.unregister(key);
+      renderedKeys = [];
+      return;
     }
-    renderedKeys = [];
 
-    if (!viewportEl) return;
+    // Registro incremental: solo entran/salen las cards que cambian con la
+    // virtualización. Antes se desregistraban y re-registraban todas en cada
+    // movimiento de foco (coste O(visibles) por tecla).
+    const previousKeys = new Set(renderedKeys);
+    const nextKeys = new Set<string>();
 
     const cards = viewportEl.querySelectorAll<HTMLElement>('.top10-card');
     cards.forEach((card) => {
@@ -161,6 +166,8 @@
       if (idx < 0 || idx >= items.length) return;
       const item = items[idx];
       const key = `home-top10-${categoryIndex}-item-${item.id}`;
+      nextKeys.add(key);
+      if (previousKeys.has(key)) return;
 
       registrar.register([
         {
@@ -185,24 +192,12 @@
             return true;
           },
           onFocus: () => {
+            // Igual que en las filas normales: el look de foco vive en CSS.
             card.setAttribute('data-focused', 'true');
-            card.style.opacity = '1';
-            card.style.filter = 'none';
             viewportEl?.setAttribute('data-focused-child', 'true');
-            const poster = card.querySelector<HTMLElement>('.top10-poster');
-            if (poster) {
-              // Conservamos el color del Top 1 para restaurarlo al perder el foco.
-              poster.dataset.prevBorderColor = poster.style.borderColor;
-              poster.style.borderColor = '#fff';
-              poster.style.transform = 'scale(1.04) translateY(-2px)';
-              poster.style.filter = 'brightness(1.08)';
-              poster.style.boxShadow = '0 18px 45px rgba(0, 0, 0, .7)';
-            }
-            card.style.zIndex = '2';
             const ambientUrl = resolveBackdrop(item.images, item.banner_resized ?? item.banner, clientEndpoint, 'small');
             useAmbientStore.getState().setBackdropUrl(ambientUrl ?? null);
             onCardFocus?.(item, categoryIndex, key);
-            scrollToCard(idx);
             if (!rowHasFocus) {
               rowHasFocus = true;
               onUpdateHasFocusedChild?.(true);
@@ -210,17 +205,6 @@
           },
           onBlur: () => {
             card.setAttribute('data-focused', 'false');
-            card.style.opacity = '';
-            card.style.filter = '';
-            const poster = card.querySelector<HTMLElement>('.top10-poster');
-            if (poster) {
-              poster.style.borderColor = poster.dataset.prevBorderColor ?? '';
-              delete poster.dataset.prevBorderColor;
-              poster.style.transform = '';
-              poster.style.filter = '';
-              poster.style.boxShadow = '';
-            }
-            card.style.zIndex = '';
             setTimeout(() => {
               if (viewportEl && !viewportEl.querySelector('.top10-card[data-focused="true"]')) {
                 viewportEl.removeAttribute('data-focused-child');
@@ -233,8 +217,12 @@
           },
         },
       ]);
-      renderedKeys.push(key);
     });
+
+    for (const key of previousKeys) {
+      if (!nextKeys.has(key)) registrar.unregister(key);
+    }
+    renderedKeys = Array.from(nextKeys);
   }
 
   const RANKS: Record<number, { color: string; glow: string }> = {
@@ -272,7 +260,7 @@
   {/if}
   <div
     bind:this={viewportEl}
-    class="relative overflow-x-hidden pl-[var(--tv-content-inset)] pr-[var(--tv-content-inset)] pt-2 pb-2"
+    class="top10-viewport relative overflow-x-hidden pl-[var(--tv-content-inset)] pr-[var(--tv-content-inset)] pt-2 pb-2"
     data-focus-container={focusKey}
     role="row"
     aria-label={title || undefined}
@@ -280,7 +268,7 @@
     <div
       class="relative"
       data-virtual-track
-      style="height: 16.25rem; transform: translateX({-scrollLeft / remSize}rem) translateZ(0); will-change: transform; transition: transform 150ms linear;"
+      style="height: 16.25rem; transform: translateX({-scrollLeft / remSize}rem) translateZ(0); will-change: transform; transition: transform var(--motion-scroll) var(--ease-decelerate);"
     >
       {#each visibleItems as { item, index } (item.id)}
         {@const rank = index + 1}
@@ -308,7 +296,6 @@
             <div
               class="top10-poster"
               class:top10-poster--top1={rank === 1}
-              style={rank === 1 ? `border-color: ${rankConfig?.color}; box-shadow: 0 0 16px ${rankConfig?.glow}` : ''}
             >
               {#if posterImage}
                 <img
@@ -335,14 +322,37 @@
         </div>
       {/each}
     </div>
+
+    <!-- Cursor fijo del Top 10: queda en la misma posición mientras el track
+         se desplaza; el póster enfocado llega hasta él. -->
+    <div class="top10-focus-cursor" aria-hidden="true"></div>
   </div>
 </div>
 
 <style>
   .top10-shelf {
     /* container */
+    contain: layout paint;
   }
 
+  /* Marco de foco fijo: vive en el viewport, nunca en el track que se mueve.
+     Se alinea con el póster de la card anclada en x=0. */
+  .top10-focus-cursor {
+    position: absolute;
+    top: .5rem;
+    left: calc(var(--tv-content-inset) + 1.5rem);
+    width: 10rem;
+    height: 13.333rem; /* 10rem * 4/3 (aspect-ratio 3/4 del póster) */
+    border: 0.125rem solid var(--color-focus-ring);
+    border-radius: .5rem;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, .7);
+    transform: scale(1.03) translateZ(0);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 3;
+    will-change: opacity;
+    transition: opacity var(--motion-fast) ease-out;
+  }
   .top10-badge {
     display: inline-flex;
     align-items: center;
@@ -432,6 +442,8 @@
 
   .top10-poster--top1 {
     border-width: 0.09375rem;
+    border-color: #FFD700;
+    box-shadow: 0 0 16px rgba(255, 215, 0, 0.4);
   }
 
   .top10-poster img {

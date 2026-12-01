@@ -32,7 +32,7 @@
 
   const OVERSCAN_REM = 24;
 
-  const CARD_W_ESTIMATE = 14.57;
+  const CARD_W_ESTIMATE = 13.37;
   const TITLE_H = 2.25;
   const THUMB_H = Math.round(CARD_W_ESTIMATE * 9 / 16);
   const META_H = 4;

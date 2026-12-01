@@ -28,6 +28,9 @@
   if (homeBrowseMemory.profile !== profileKey) Object.assign(homeBrowseMemory, { profile: profileKey, itemId: '', categoryIndex: 0, focusKey: '', scrollY: 0 });
   let scrollY = $state(homeBrowseMemory.scrollY);
   let selectedItem = $state<ContentItem | null>(null);
+  let heroDirection = $state<'left' | 'right' | 'none'>('none');
+  let lastPreviewIndex = -1;
+  let lastPreviewCategory = -1;
   let activeCategoryIndex = $state(homeBrowseMemory.categoryIndex);
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let lastCardKey = homeBrowseMemory.focusKey;
@@ -196,8 +199,21 @@
     activeCategoryIndex = catIdx;
     lastCardKey = key;
     Object.assign(homeBrowseMemory, { itemId: item.id, categoryIndex: catIdx, focusKey: key });
+    const idx = (categories[catIdx]?.content ?? []).findIndex((candidate) => candidate.id === item.id);
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(() => { selectedItem = item; }, 240);
+    // La dirección se calcula cuando el preview entra en vigor (240 ms), no
+    // al enfocar: así el slide del hero y el del texto salen sincronizados.
+    previewTimer = setTimeout(() => {
+      heroDirection =
+        idx < 0 || catIdx !== lastPreviewCategory || idx === lastPreviewIndex
+          ? 'none'
+          : idx > lastPreviewIndex
+            ? 'right'
+            : 'left';
+      lastPreviewIndex = idx;
+      lastPreviewCategory = catIdx;
+      selectedItem = item;
+    }, 240);
   }
 
   function handleShelfFocusUpdate(catIdx: number, hasFocused: boolean, shelfY: number) {
@@ -270,7 +286,7 @@
   {:else if presentationItem}
     <div class="immersive-stage" class:trailer-fullscreen={trailerFullscreen} style="--browse-stage-height: {heroStageHeight / remSize}rem; --hero-overlap: {HERO_OVERLAP_REM}rem; --hero-shelf-creep: {HERO_CREEP_REM}rem;">
       <FocusContainer focusKey="hero-section" focusable={false} preferredChildFocusKey="hero-view-more" saveLastFocusedChild={true} onUpdateHasFocusedChild={(focused) => { heroFocused = focused; if (focused) listFocused = false; fullscreenSuppressed = false; }}>
-        <ContentPresentation item={presentationItem} {clientEndpoint} immersive={true} expanded={listFocused} previewEnabled={listFocused || heroFocused} fullscreenEligible={heroFocused && !fullscreenSuppressed} onImmersiveChange={(active) => { trailerFullscreen = active; }}>
+        <ContentPresentation item={presentationItem} {clientEndpoint} direction={heroDirection} immersive={true} expanded={listFocused} previewEnabled={listFocused || heroFocused} fullscreenEligible={heroFocused && !fullscreenSuppressed} onImmersiveChange={(active) => { trailerFullscreen = active; }}>
           <div class="hero-action-wrap">
             <DetailActionButton
               focusKey="hero-view-more"
