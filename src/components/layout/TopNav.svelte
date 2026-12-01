@@ -75,7 +75,7 @@
     <span class="nav-indicator" style="transform: translateX({indicator.left}px); width: {indicator.width}px;"></span>
     {#each items as item}
       {@const active = router.location.startsWith(item.path) || (item.key === 'home' && router.location.startsWith('/content/'))}
-      <Focusable focusKey="nav-{item.key}" onEnterPress={() => push(item.path)} onArrowPress={focusContent} focusedClass="!bg-white !text-black" class="navigation-tab {active ? 'selected' : ''}">
+      <Focusable focusKey="nav-{item.key}" onEnterPress={() => push(item.path)} onArrowPress={focusContent} focusStyle="none" class="navigation-tab {active ? 'selected' : ''}">
         {#snippet children()}<span>{item.label}</span>{/snippet}
       </Focusable>
     {/each}
@@ -97,13 +97,26 @@
   :global(.tv-top-navigation) { position: absolute; inset: 0 0 auto; height: var(--topnav-h); display: flex; align-items: center; justify-content: space-between; gap: 1.3333rem; padding: 0 var(--tv-content-inset); z-index: 60; background: none; }
   .brand { height: 1.3333rem; width: 12rem; }
   nav { display: flex; align-items: center; gap: 0.4333rem; position: relative; }
-  .nav-indicator { position: absolute; top: 50%; left: 0; height: 2.25rem; margin-top: -1.125rem; border-radius: 666rem; background: rgba(255, 255, 255, 0.13); pointer-events: none; z-index: 0; transition: transform var(--motion-base) var(--ease-out-expo), width var(--motion-base) var(--ease-out-expo); }
-  :global(.navigation-tab) { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.9667rem; border-radius: 666rem; color: #b9b9bd; cursor: pointer; font-size: 1rem; font-weight: 550; transition: transform 120ms ease-out; white-space: nowrap; }
+  /* Subrayado de la pestaña activa (Fable tabIndicator): 2dp, blanco y con
+     la misma transición elástica que el tab indicator de Prime (~300ms). */
+  .nav-indicator { position: absolute; left: 0; bottom: 0; height: .125rem; border-radius: 666rem; background: #fff; pointer-events: none; z-index: 0; transition: transform 300ms var(--ease-out-expo), width 300ms var(--ease-out-expo); }
+  :global(.navigation-tab) { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.9667rem; border-radius: .375rem; color: #b9b9bd; background: transparent; cursor: pointer; font-size: 1rem; font-weight: 550; transition: color var(--motion-fast) ease-out, background-color var(--motion-fast) ease-out; white-space: nowrap; }
   :global(.navigation-tab.selected) { color: #fff; }
+  /* pvui_top_navigation_focused_border_inset = 2dp: contorno blanco inward,
+     sin invertir el fondo. `data-focused` se pone desde JS, por eso :global. */
+  :global(.navigation-tab[data-focused="true"]) {
+    box-shadow: inset 0 0 0 .125rem #fff;
+    color: #fff;
+    background: transparent;
+  }
   .utilities { display: flex; justify-content: flex-end; gap: .50rem; width: 12rem; }
   :global(.navigation-utility) { box-sizing: border-box; flex: 0 0 2.25rem; width: 2.25rem; min-width: 2.25rem; max-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; max-height: 2.25rem; aspect-ratio: 1 / 1; padding: 0; display: flex; align-items: center; justify-content: center; border: .125rem solid transparent; border-radius: 50%; background: transparent; color: #d0d0d4; cursor: pointer; transition: border-color 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out; }
-  :global(.navigation-utility[data-focused="true"]) { background: #fff; color: #0a0a0a; border-color: transparent; }
-  :global(.navigation-settings[data-focused="true"]) { background: #fff; color: #0a0a0a; border-color: transparent; }
+  :global(.navigation-utility[data-focused="true"]),
+  :global(.navigation-settings[data-focused="true"]) {
+    background: transparent;
+    color: #fff;
+    box-shadow: inset 0 0 0 .125rem #fff;
+  }
   .utilities img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
   .utility-icon { font-size: 1.25rem; line-height: 1; }
   @media (max-width: 800px) { :global(.tv-top-navigation) { gap: 0.3333rem; } :global(.navigation-tab) { padding: 0 0.5333rem; font-size: 0.6667rem; } .brand { width: 9.3333rem; } .utilities { width: auto; gap: 0.1667rem; } }

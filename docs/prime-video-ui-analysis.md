@@ -94,9 +94,12 @@ Gaps detectados frente a Prime Video:
 Ver el diff de `src/components/home/VirtualizedRow.svelte`, `src/components/home/Top10Row.svelte` y `src/index.css`:
 
 - **`Cursor fijo real**: `.home-focus-cursor` / `.top10-focus-cursor` viven en el **viewport**, no en el track. Se quedan en `x=0` con `opacity:1` mientras la fila se desplaza por debajo. Antes el borde estaba pegado a la card y "viajaba" con ella durante la animación; las cards ahora solo ganan brillo. Las reglas que dependen de `data-focused-child` van en `index.css` porque Svelte poda selectores con atributos dinámicos.
-- `--motion-scroll` + `--ease-decelerate` con valores por tier (240/140/0 ms), y transición del track con esa curva.
+- `--motion-scroll` + `--ease-decelerate` con valores por tier (240/140/120 ms), y transición del track con esa curva.
 - `getMaxScroll()` = `(items.length - 1) * step`: ancla fija también en el último item (equivalente al `OverExtendItemDecoration`).
 - Alpha de hermanos 0.55 → **0.5**, el valor de `landing_hero_image_off_center_alpha`. Se mantiene ligado al foco (no al centro geométrico) para no reintroducir writes de estilo en cada frame del scroll; el énfasis continuo por distancia queda como siguiente paso opcional.
+- Foco 100% en CSS con `[data-focused="true"]`, sin writes inline; los tiers `lite`/`standard` vuelven a aplicarse de verdad.
+- Registro incremental de focusables en `Top10Row`.
+- Eliminado el doble `scrollToCard()` en `onFocus`.
 
 ---
 
@@ -162,6 +165,20 @@ Cambios:
   - También acepta `LITE` y `FULL-ANIMATION`.
 
 Nota: `applyOverrides` cambia `appQuality` (y con él la clase `app-quality-*` del body); los flags derivados del tier detectado no se usan hoy en la UI.
-- Foco 100% en CSS con `[data-focused="true"]`, sin writes inline; los tiers `lite`/`standard` vuelven a aplicarse de verdad.
-- Registro incremental de focusables en `Top10Row`.
-- Eliminado el doble `scrollToCard()` en `onFocus`.
+
+---
+
+## 9. Header / top nav
+
+Datos del APK (`res/layout/header.xml`, `res/values/dimens.xml`, `PVUITopNavigationAnimatedV2Kt`):
+
+- Logo: `header_bar_logo_height` = 24 dp (`pvui_spacing_large`), margen inicial 20 dp (`pvui_spacing_margins`).
+- Top nav: márgenes superior/inferior 4 dp (`pvui_spacing_xxsmall`), derecha 16 dp, separación horizontal entre entries 6 dp.
+- `pvui_top_navigation_focused_border_inset` = **2 dp** → el foco es un **contorno inward**, no un relleno invertido.
+- Indicador: Fable usa `tabIndicator` con `design_tab_indicator_anim_duration_ms` = **300 ms** y gravidad `bottom` → subrayado, no pastilla.
+
+Cambios en `src/components/layout/TopNav.svelte`:
+
+- Foco de pestañas y utilities: `box-shadow: inset 0 0 0 .125rem #fff`, fondo transparente y texto blanco (antes pastilla blanca con texto negro). Las pestañas llevan `focusStyle="none"` para que `Focusable` no añada `tv-focus-depth`, que traía `scale(1.03)`, `filter` y `box-shadow: 0 14px 36px...` y producía un halo extraño. Reglas `:global` porque `data-focused` se setea desde JS y Svelte podaría selectores locales.
+- Indicador activo: de pastilla gris a **subrayado blanco de 2dp** en la parte inferior, con transición `transform/width` de 300 ms y `var(--ease-out-expo)`.
+- Se descartó el scrim superior: oscurecía demasiado y el hero ya tiene su propio degradado.
