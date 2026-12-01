@@ -135,7 +135,33 @@ Cambios aplicados en `ContentPresentation.svelte` y `HomeScreen.svelte`:
 - Imagen en dos capas: `.artwork-layer` recibe la transición direccional; el `<img>` hace un paneo continuo (`hero-image-pan`, 16 s `alternate`). Separar los transform evita que peleen. Desactivado en `app-quality-lite`.
 - Altura del bloque de identidad fija (`4.5rem`) ya existente, mantenida; el `.hero-copy` agrupa el texto animado sin re-monter los botones de acción (sus focus keys se conservan).
 
-Pendiente / opcional: auto-rotación del hero cuando nadie enfoca las filas, y navegación izq/der dentro del propio hero (hoy la dirección surge de las cards del catálogo).
+### Segunda pasada (carrusel completo + full-bleed)
+
+- **Slides propios**: `heroItems = banner_content` (o la primera fila como fallback) e `heroIndex`. `selectedItem` (preview de card) sigue teniendo prioridad, pero se limpia al enfocar el hero o al navegar con flechas.
+- **Dots**: `slideIndex` / `slideCount` en `ContentPresentation`. Punto 5dp, activo 10dp conseguido con `transform: scaleX(2)` (no anima `width`), gap 5dp, 200 ms — medidas `fable_pagination_dot_*`.
+- **Auto-rotación**: 8 s, solo con el hero enfocado, >1 slide, sin tráiler a pantalla completa y sin `app-quality-lite` / `prefers-reduced-motion`. Se reprograma tras cada navegación manual (`void heroIndex` en el effect).
+- **Flechas**: `heroArrow(dir)` — derecha avanza, izquierda retrocede (o sale a la nav si está en el primer slide), arriba a la nav, abajo a las filas. `moveHero()` cancela el preview pendiente para que no restaure la card.
+- **Imagen full-bleed**: `.artwork-layer` pasa a `inset:0; width:100%` y `object-position: center 35%`, con el mismo degradado izquierdo; encuadre consistente entre slides.
+
+Pendiente / opcional: encoger el título en modo `compact` (72 dp → 40 dp en Prime; aquí sigue en `4.5rem`).
+
+---
+
+## 8. Tier LITE en TVs donde Prime sí anima
+
+Causa: `body.app-quality-lite` ponía `--motion-scroll: 0ms`. Eso cortaba justo la animación más barata (un `translateX` compuesto), mientras Prime la conserva en hardware modesto. LITE sí debe seguir sin `backdrop-filter`, `filter`, `box-shadow`, paneos ni partículas.
+
+Cambios:
+
+- `src/index.css`: `--motion-scroll: 120ms` en LITE (antes 0). El resto de tokens de LITE siguen en 0.
+- `src/runtime/resolveRuntimePolicy.ts`: el perfil STANDARD bajó de `RAM >= 1.2 GB` a `>= 1.0 GB` (el corte duro `<1GB` ya se aplica antes), para TVs que declaran exactamente 1 GB.
+- `src/runtime/overrides.ts` + `main.ts`: override manual sin recompilar:
+  - `?quality=STANDARD` → fuerza el tier en esa carga.
+  - `?quality=STANDARD&persist=1` → lo guarda en `localStorage` (`cinelar_quality_override`).
+  - `?quality=AUTO` → borra el guardado y vuelve a la detección automática.
+  - También acepta `LITE` y `FULL-ANIMATION`.
+
+Nota: `applyOverrides` cambia `appQuality` (y con él la clase `app-quality-*` del body); los flags derivados del tier detectado no se usan hoy en la UI.
 - Foco 100% en CSS con `[data-focused="true"]`, sin writes inline; los tiers `lite`/`standard` vuelven a aplicarse de verdad.
 - Registro incremental de focusables en `Top10Row`.
 - Eliminado el doble `scrollToCard()` en `onFocus`.

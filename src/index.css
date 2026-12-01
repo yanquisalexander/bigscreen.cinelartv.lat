@@ -646,7 +646,9 @@ body.app-quality-lite {
   --motion-fast: 0ms;
   --motion-base: 0ms;
   --motion-slow: 0ms;
-  --motion-scroll: 0ms;
+  /* LITE desactiva blur/filtros/sombras, pero NO el scroll de filas: es un
+     único translateX en compuesto (lo mismo que hace Prime en TVs modestas). */
+  --motion-scroll: 120ms;
 }
 
 body.app-quality-lite .glass {

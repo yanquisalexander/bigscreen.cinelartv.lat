@@ -8,12 +8,15 @@
 
   export type HeroDirection = 'left' | 'right' | 'none';
 
-  let { item, clientEndpoint, children, direction = 'none', immersive = false, expanded = true, previewEnabled = true, fullscreenEligible = false, onImmersiveChange }: {
+  let { item, clientEndpoint, children, direction = 'none', slideIndex = 0, slideCount = 0, immersive = false, expanded = true, previewEnabled = true, fullscreenEligible = false, onImmersiveChange }: {
     item: ContentItem;
     clientEndpoint?: string;
     children?: Snippet;
     /** Sentido del cambio de slide: 'right' entra por la derecha, 'left' por la izquierda. */
     direction?: HeroDirection;
+    /** Paginación Fable: punto 5dp, activo 10dp, transición 200ms. */
+    slideIndex?: number;
+    slideCount?: number;
     immersive?: boolean;
     expanded?: boolean;
     previewEnabled?: boolean;
@@ -262,6 +265,13 @@
     <div class="actions">
       {@render children?.()}
     </div>
+    {#if slideCount > 1}
+      <div class="hero-dots" aria-hidden="true">
+        {#each Array(slideCount) as _, dotIndex}
+          <span class="hero-dot" class:active={dotIndex === slideIndex}></span>
+        {/each}
+      </div>
+    {/if}
   </div>
 </section>
 
@@ -279,10 +289,11 @@
     mask-composite: intersect;
   }
   /* El layer recibe la transición direccional; el img hace un paneo lento
-     continuo (Prime Video). Separarlos evita que ambos transform compitan. */
-  .artwork-layer { overflow: hidden; will-change: transform, opacity; }
+     continuo (Prime Video). Separarlos evita que ambos transform compitan.
+     Full-bleed: todo el ancho del stage, encuadre centrado y consistente. */
+  .artwork-layer { inset: 0; width: 100%; overflow: hidden; will-change: transform, opacity; }
   .artwork {
-    display: block; width: 100%; height: 100%; object-fit: cover; object-position: right 30%;
+    display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 35%;
     animation: hero-image-pan 16s ease-in-out infinite alternate;
     will-change: transform;
   }
@@ -325,6 +336,18 @@
   .rating { background: var(--color-surface); border: 0.0417rem solid rgba(255,255,255,.22); color: rgba(255,255,255,.9); padding: 0.0667rem .30rem; border-radius: 0.1667rem; font-size: 0.5833rem; font-weight: 600; line-height: 1; }
   .synopsis { color: rgba(243,244,245,.85); font-size: 0.9rem; line-height: 1.5; margin: 0.6667rem 0 1rem; max-width: 30rem; min-height: 2.1333rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8333rem; }
+  /* fable_pagination_dot_*: default 5x5dp, activo 10x5dp, gap 5dp, 200ms. */
+  .hero-dots { display: flex; align-items: center; gap: 0.3125rem; margin-top: 0.75rem; }
+  .hero-dot {
+    display: block; width: 0.3125rem; height: 0.3125rem;
+    border-radius: 1rem; background: rgba(255, 255, 255, .38);
+    transform: scaleX(1) translateZ(0);
+    transition: transform 200ms var(--ease-out-expo), background-color 200ms ease-out;
+    will-change: transform;
+  }
+  /* 5dp -> 10dp de ancho sin animar layout: scaleX sobre compuesto. */
+  .hero-dot.active { transform: scaleX(2) translateZ(0); background: #fff; }
+  :global(body.app-quality-lite) .hero-dot { transition: none; }
   .compact .synopsis { display: none; }
   .compact .actions { margin-top: 0.6667rem; }
   .immersive .synopsis { -webkit-line-clamp: 2; min-height: 0; }

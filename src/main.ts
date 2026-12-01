@@ -4,6 +4,7 @@ import './index.css';
 import App from './App.svelte';
 import { initCtvTools } from './services/ctvTools';
 import { initRuntime, getRuntimeConfig } from './runtime';
+import { readRuntimeOverrides } from './runtime/overrides';
 import { $body } from './lib/dom-selector';
 import { authStore, useAuthStore } from '@/stores/authStore';
 import { configStore } from '@/stores/configStore';
@@ -22,7 +23,7 @@ configStore.getState().loadConfig();
 startTokenScheduler(useAuthStore);
 
 // ── Runtime & CTV tools ──────────────────────────────────────────────────────
-initRuntime();
+initRuntime({ overrides: readRuntimeOverrides() });
 initCtvTools();
 initAppNavigation();
 

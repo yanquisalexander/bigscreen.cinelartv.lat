@@ -29,6 +29,8 @@
   let scrollY = $state(homeBrowseMemory.scrollY);
   let selectedItem = $state<ContentItem | null>(null);
   let heroDirection = $state<'left' | 'right' | 'none'>('none');
+  let heroIndex = $state(0);
+  const HERO_AUTO_ADVANCE_MS = 8000;
   let lastPreviewIndex = -1;
   let lastPreviewCategory = -1;
   let activeCategoryIndex = $state(homeBrowseMemory.categoryIndex);
@@ -151,7 +153,11 @@
 
 
   const categories = $derived((data?.content ?? []).filter(category => (category.content?.length ?? 0) > 0));
-  const presentationItem = $derived(selectedItem ?? data?.banner_content?.[0] ?? categories[0]?.content?.[0]);
+  // Slides del hero: banner_content del backend; si no hay, la primera fila.
+  const heroItems = $derived(
+    data?.banner_content?.length ? data.banner_content : categories[0]?.content ?? []
+  );
+  const presentationItem = $derived(selectedItem ?? heroItems[heroIndex] ?? heroItems[0] ?? null);
   // Hero presente pero sin comerse las filas: la fila superior empieza
   // ~54% abajo (una fila alta como Top 10 entra entera en el resto) y el
   // backdrop se extiende HERO_OVERLAP por detrás de las filas, fundiéndose
@@ -181,6 +187,43 @@
     if (doesFocusableExist('topnav')) setFocus('topnav');
     return false;
   }
+
+  function moveHero(delta: number) {
+    const count = heroItems.length;
+    if (count < 2) return true;
+    const next = (heroIndex + delta + count) % count;
+    heroDirection = delta > 0 ? 'right' : 'left';
+    heroIndex = next;
+    // El preview de una card tiene prioridad: al navegar el hero lo quitamos
+    // y cancelamos el timer pendiente para que no lo restaure.
+    selectedItem = null;
+    clearTimeout(previewTimer);
+    return false;
+  }
+
+  function heroArrow(dir: string) {
+    if (dir === 'down') return focusCards();
+    if (dir === 'up') return focusNav();
+    if (dir === 'right') return moveHero(1);
+    if (dir === 'left') return heroIndex > 0 ? moveHero(-1) : focusNav();
+    return true;
+  }
+
+  // Auto-rotación estilo Prime: solo con el hero enfocado, >1 slide, sin
+  // tráiler a pantalla completa y con animaciones permitidas.
+  $effect(() => {
+    if (!heroFocused || listFocused || trailerFullscreen || heroItems.length < 2) return;
+    if (typeof document !== 'undefined' && (
+      document.body.classList.contains('app-quality-lite') ||
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    )) return;
+    void heroIndex; // reprograma el timer tras cada navegación manual
+    const timer = setTimeout(() => {
+      heroDirection = 'right';
+      heroIndex = (heroIndex + 1) % heroItems.length;
+    }, HERO_AUTO_ADVANCE_MS);
+    return () => clearTimeout(timer);
+  });
 
   function focusCards() {
     fullscreenSuppressed = true;
@@ -285,14 +328,14 @@
     </div>
   {:else if presentationItem}
     <div class="immersive-stage" class:trailer-fullscreen={trailerFullscreen} style="--browse-stage-height: {heroStageHeight / remSize}rem; --hero-overlap: {HERO_OVERLAP_REM}rem; --hero-shelf-creep: {HERO_CREEP_REM}rem;">
-      <FocusContainer focusKey="hero-section" focusable={false} preferredChildFocusKey="hero-view-more" saveLastFocusedChild={true} onUpdateHasFocusedChild={(focused) => { heroFocused = focused; if (focused) listFocused = false; fullscreenSuppressed = false; }}>
-        <ContentPresentation item={presentationItem} {clientEndpoint} direction={heroDirection} immersive={true} expanded={listFocused} previewEnabled={listFocused || heroFocused} fullscreenEligible={heroFocused && !fullscreenSuppressed} onImmersiveChange={(active) => { trailerFullscreen = active; }}>
+      <FocusContainer focusKey="hero-section" focusable={false} preferredChildFocusKey="hero-view-more" saveLastFocusedChild={true} onUpdateHasFocusedChild={(focused) => { heroFocused = focused; if (focused) { listFocused = false; selectedItem = null; } fullscreenSuppressed = false; }}>
+        <ContentPresentation item={presentationItem} {clientEndpoint} direction={heroDirection} slideIndex={heroIndex} slideCount={heroItems.length} immersive={true} expanded={listFocused} previewEnabled={listFocused || heroFocused} fullscreenEligible={heroFocused && !fullscreenSuppressed} onImmersiveChange={(active) => { trailerFullscreen = active; }}>
           <div class="hero-action-wrap">
             <DetailActionButton
               focusKey="hero-view-more"
               label={heroPlayLabel}
               onEnterPress={() => handlePlay(presentationItem!)}
-              onArrowPress={(dir) => (dir === 'down' ? focusCards() : dir === 'left' || dir === 'up' ? focusNav() : true)}
+              onArrowPress={heroArrow}
             >
               {#snippet icon()}<Play size="1.375rem" class="fill-current" />{/snippet}
             </DetailActionButton>
@@ -314,7 +357,7 @@
             label="Más información"
             variant="secondary"
             onEnterPress={() => handleInfo(presentationItem!)}
-            onArrowPress={(dir) => (dir === 'down' ? focusCards() : dir === 'up' ? focusNav() : true)}
+            onArrowPress={heroArrow}
           >
             {#snippet icon()}<Info size="1.375rem" />{/snippet}
           </DetailActionButton>

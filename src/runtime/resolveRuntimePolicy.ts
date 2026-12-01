@@ -59,9 +59,9 @@ function resolveAppQuality(input: RuntimePolicyInput): AppQuality {
       return 'FULL_ANIMATION';
     }
 
-    // Perfil Estándar (Gama Media, la mayoría de TVs Tizen/webOS/Android TV recientes):
-    // RAM >= 1.5GB y al menos 2 cores con GPU CSS 3D.
-    const isStandardHardware = ramGb >= 1.2 && cores >= 2;
+    // Perfil Estándar (Gama Media). El corte duro de <1GB ya se aplicó arriba,
+    // así que 1GB con 2 cores y CSS 3D puede animar el scroll sin problemas.
+    const isStandardHardware = ramGb >= 1.0 && cores >= 2;
 
     if (isStandardHardware) {
       return 'STANDARD';
