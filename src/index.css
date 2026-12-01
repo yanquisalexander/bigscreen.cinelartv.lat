@@ -154,7 +154,7 @@
 
   /* El lift de foco debe ganar a los scale-* de Tailwind en WebViews viejos. */
   .tv-focus-depth[data-focused="true"] {
-    transform: translateY(-2px) scale(1.03) !important;
+    transform: scale(1.02) !important;
   }
 
   .transition,
@@ -799,8 +799,9 @@ body.app-quality-lite .top10-focus-cursor {
 .tv-focus-depth[data-focused="true"] {
   opacity: 1;
   filter: brightness(1.08) saturate(1.05);
-  transform: translateY(-2px) scale(1.03);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  /* Sin sombra proyectada exagerada ni elevación: el foco es brillo + escala
+     leve + contorno, como Prime (`focus_selector_hc_outline`). */
+  transform: scale(1.02);
 }
 
 body.app-quality-full-animation .tv-focus-depth[data-focused="true"] {

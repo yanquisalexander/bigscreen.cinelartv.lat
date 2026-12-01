@@ -7,6 +7,7 @@ import { navigateBack } from '@/services/appNavigation';
   import DetailSeasonSelector from '@/components/detail/DetailSeasonSelector.svelte';
   import DetailEpisodeRail from '@/components/detail/DetailEpisodeRail.svelte';
   import DetailRecommendations from '@/components/detail/DetailRecommendations.svelte';
+  import DetailSkeleton from '@/components/detail/DetailSkeleton.svelte';
   import { svelteAuthStore } from '@/stores/authStore';
   import { svelteConfigStore } from '@/stores/configStore';
   import { getContentById, prefetchWatchData } from '@/features/content/api';
@@ -38,13 +39,16 @@ import { navigateBack } from '@/services/appNavigation';
   const clientEndpoint = $derived($svelteConfigStore.config.CLIENT_ENDPOINT);
 
   const seasons = $derived(content?.seasons ?? []);
-  const currentEpisodes = $derived(seasons[selectedSeason]?.episodes ?? []);
+  // Clamp: la temporada seleccionada no debe sobrevivir a un cambio de serie
+  // ni salirse de rango si la nueva tiene menos temporadas.
+  const safeSelectedSeason = $derived(Math.max(0, Math.min(selectedSeason, seasons.length - 1)));
+  const currentEpisodes = $derived(seasons[safeSelectedSeason]?.episodes ?? []);
   const relatedContent = $derived(content?.related_content ?? []);
 
   const firstEpisodeId = $derived(currentEpisodes[0]?.id);
   const firstEpisodeFocusKey = $derived(firstEpisodeId != null ? `detail-episode-${firstEpisodeId}` : undefined);
   const selectedSeasonFocusKey = $derived(
-    seasons[selectedSeason]?.id != null ? `detail-season-${seasons[selectedSeason].id}` : undefined
+    seasons[safeSelectedSeason]?.id != null ? `detail-season-${seasons[safeSelectedSeason].id}` : undefined
   );
 
   const canPlay = $derived.by(() => {
@@ -57,6 +61,8 @@ import { navigateBack } from '@/services/appNavigation';
   async function fetchContent(id: string) {
     if (!id) return;
     loading = true;
+    // Nueva serie: volvemos siempre a la temporada 0.
+    selectedSeason = 0;
     try {
       const data = await getContentById(tokens?.accessToken ?? '', id);
       content = data;
@@ -272,9 +278,8 @@ import { navigateBack } from '@/services/appNavigation';
 </script>
 
 {#if loading}
-  <div class="w-full h-dvh bg-bg flex flex-col items-center justify-center gap-[clamp(1rem,2vh,1.5rem)]">
-    <div class="w-8 h-8 rounded-full border-[3px] border-white/10 border-t-white animate-spin"></div>
-    <p class="text-white/30 text-[0.875rem] font-medium tracking-wide">Cargando contenido</p>
+  <div class="relative w-full h-dvh overflow-hidden">
+    <DetailSkeleton heroHeightRem={23.3333} />
   </div>
 {:else if !content}
   <div class="w-full h-dvh bg-bg flex flex-col items-center justify-center gap-[clamp(1.5rem,3vh,2rem)]">
@@ -334,7 +339,7 @@ import { navigateBack } from '@/services/appNavigation';
             <div class="mb-2">
               <DetailSeasonSelector
                 {seasons}
-                selectedIndex={selectedSeason}
+                selectedIndex={safeSelectedSeason}
                 onSelect={(idx) => { selectedSeason = idx; }}
                 onArrowUp={handleSeasonArrowUp}
                 onArrowDown={handleSeasonArrowDown}
@@ -343,10 +348,10 @@ import { navigateBack } from '@/services/appNavigation';
             </div>
 
             {#if currentEpisodes.length > 0}
-              {#key selectedSeason}
+              {#key safeSelectedSeason}
               <DetailEpisodeRail
                 episodes={currentEpisodes}
-                seasonIndex={selectedSeason}
+                seasonIndex={safeSelectedSeason}
                 preferredChildFocusKey={firstEpisodeFocusKey}
                 onPlayEpisode={handlePlayEpisode}
                 onFocusEpisode={handlePlayEpisodeFocus}

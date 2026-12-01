@@ -294,6 +294,10 @@
   .artwork-layer { inset: 0; width: 100%; overflow: hidden; will-change: transform, opacity; }
   .artwork {
     display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 35%;
+  }
+  /* Paneo continuo solo en el hero inmersivo del home; en el detalle el arte
+     queda estático (no es rediseño de detalle). */
+  .immersive .artwork {
     animation: hero-image-pan 16s ease-in-out infinite alternate;
     will-change: transform;
   }
@@ -301,7 +305,7 @@
     from { transform: scale(1.03) translateX(-1%); }
     to { transform: scale(1.09) translateX(3%); }
   }
-  :global(body.app-quality-lite) .artwork { animation: none; }
+  :global(body.app-quality-lite) .artwork { animation: none; will-change: auto; }
   /* Con tráiler, el backdrop se oculta: si quedaba debajo del video, el
      video se veía "fusionado"/semitransparente sobre la imagen. */
   .trailer .artwork-layer { opacity: 0; }

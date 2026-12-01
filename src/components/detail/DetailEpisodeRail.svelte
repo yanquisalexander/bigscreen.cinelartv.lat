@@ -116,6 +116,7 @@
         <Focusable
           focusKey="detail-episode-{episode.id}"
           class="episode-card"
+          focusStyle="none"
           style="width: {cardWidth / remSize}rem; transform: translateX({index * step / remSize}rem);"
           onEnterPress={() => onPlayEpisode(episode.id)}
           onFocus={() => {
