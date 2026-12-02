@@ -1,6 +1,7 @@
 import { SpatialNavigation, setFocus } from '@noriginmedia/norigin-spatial-navigation-core';
 import type { KeyPressDetails, FocusableComponentLayout, FocusDetails } from '@noriginmedia/norigin-spatial-navigation-core';
 import { playInteractionSound } from '@/lib/sounds';
+import { useOverlayPanelStore } from '@/stores/overlayPanelStore';
 
 export interface SpatialNavParams {
   focusKey: string;
@@ -110,6 +111,10 @@ export function spatialNav(node: HTMLElement, initialParams: SpatialNavParams) {
 
     if (params.autoFocus) {
       setTimeout(() => {
+        // Si hay un panel overlay abierto (p. ej. el panel de actualización
+        // nativo), el foco le pertenece: no lo robamos desde el home/hero
+        // cuando el contenido termina de montarse.
+        if (useOverlayPanelStore.getState().panel) return;
         setFocus(params.focusKey);
       }, 0);
     }
@@ -120,21 +125,19 @@ export function spatialNav(node: HTMLElement, initialParams: SpatialNavParams) {
   return {
     update(newParams: SpatialNavParams) {
       const oldKey = currentFocusKey;
+      const oldParent = currentParams.parentFocusKey ?? 'SN:ROOT';
       currentParams = { ...newParams };
 
-      if (oldKey !== newParams.focusKey) {
+      // `updateFocusable` no acepta `parentFocusKey`: si el padre cambió
+      // hay que re-registrar el focusable.
+      if (oldKey !== newParams.focusKey || oldParent !== (newParams.parentFocusKey ?? 'SN:ROOT')) {
         SpatialNavigation.removeFocusable({ focusKey: oldKey });
         register(currentParams);
       } else {
         SpatialNavigation.updateFocusable(newParams.focusKey, {
           node,
-          parentFocusKey: newParams.parentFocusKey ?? 'SN:ROOT',
           preferredChildFocusKey: newParams.preferredChildFocusKey,
           focusable: newParams.focusable ?? true,
-          trackChildren: newParams.trackChildren ?? false,
-          saveLastFocusedChild: newParams.saveLastFocusedChild ?? false,
-          autoRestoreFocus: newParams.autoRestoreFocus ?? true,
-          forceFocus: newParams.forceFocus ?? false,
           isFocusBoundary: newParams.isFocusBoundary ?? false,
           onEnterPress: (d) => {
             if (newParams.playSound !== false && newParams.sound !== 'none') {

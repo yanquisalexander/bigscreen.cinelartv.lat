@@ -1,9 +1,37 @@
-import { getCurrentFocusKey, setFocus } from '@noriginmedia/norigin-spatial-navigation-core';
+import { getCurrentFocusKey, setFocus, doesFocusableExist } from '@noriginmedia/norigin-spatial-navigation-core';
 import { useOverlayPanelStore, type PanelConfig, type PanelItem } from '@/stores/overlayPanelStore';
 import { generateQrSvg } from '@/utils/qr';
 
+export type { PanelConfig, PanelItem };
+
 let sequence = 0;
 let focusStack: string[] = [];
+
+/**
+ * Restaura el foco tras cerrar/volver en un panel.
+ * Si la key guardada ya no existe (p. ej. arranque en frío donde el panel
+ * de actualización se abrió antes de que el home montara nada enfocable),
+ * cae a la cadena de foco por defecto de la app.
+ */
+function restoreFocus(key: string | null | undefined): void {
+  const candidates = [
+    key,
+    'hero-view-more',
+    'home-root',
+    'topnav',
+  ].filter((k): k is string => Boolean(k));
+
+  for (const candidate of candidates) {
+    try {
+      if (doesFocusableExist(candidate)) {
+        setFocus(candidate);
+        return;
+      }
+    } catch {
+      /* focusable no registrado — probar el siguiente */
+    }
+  }
+}
 
 function nextId(prefix: string): string {
   sequence += 1;
@@ -112,7 +140,7 @@ export function backPanel(): void {
   }
   const restoredFocusKey = focusStack.pop()!;
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => setFocus(restoredFocusKey));
+    requestAnimationFrame(() => restoreFocus(restoredFocusKey));
   });
 }
 
@@ -126,7 +154,7 @@ export function closePanel(options?: { restoreFocus?: boolean }): void {
     const key = focusStack[0];
     focusStack = [];
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => setFocus(key));
+      requestAnimationFrame(() => restoreFocus(key));
     });
   } else {
     focusStack = [];

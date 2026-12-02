@@ -51,6 +51,38 @@
   let lastPanel = $state<PanelConfig | null>(null);
   let listEl = $state<HTMLDivElement | null>(null);
 
+  /**
+   * Primer item realmente enfocable del panel (los readOnly no registran
+   * focusable, así que enfocarlos haría un setFocus fallido).
+   */
+  function firstFocusableItem(p: PanelConfig): PanelItem | null {
+    return p.items.find((i) => !i.readOnly) ?? (p.items.length > 0 ? p.items[0] : null);
+  }
+
+  /** ¿Está el foco actualmente dentro del panel? */
+  function panelHasFocus(): boolean {
+    return document.querySelector('[data-focus-container="overlay-panel"] [data-focused="true"]') != null;
+  }
+
+  function focusFirstPanelItem(p: PanelConfig): void {
+    const item = firstFocusableItem(p);
+    if (!item) return;
+    setTimeout(() => {
+      try {
+        setFocus(`panel-item-${item.id}`);
+      } catch { /* focusable aún no registrado */ }
+    }, 50);
+    // Defensa: si algo (home montándose tarde, filas, topnav) robó el foco
+    // justo después de abrir/actualizar el panel, lo recuperamos.
+    setTimeout(() => {
+      if (!panelHasFocus()) {
+        try {
+          setFocus(`panel-item-${item.id}`);
+        } catch { /* noop */ }
+      }
+    }, 600);
+  }
+
   // Back key listener for overlays
   $effect(() => {
     const handleBack = (e: KeyboardEvent) => {
@@ -72,11 +104,7 @@
     if (p) {
       lastPanel = p;
       animState = 'in';
-      if (p.items.length > 0) {
-        setTimeout(() => {
-          setFocus(`panel-item-${p.items[0].id}`);
-        }, 50);
-      }
+      focusFirstPanelItem(p);
     } else if (animState === 'in') {
       animState = 'out';
       const timer = setTimeout(() => {
@@ -101,7 +129,7 @@
       focusKey="overlay-panel"
       trackChildren={true}
       saveLastFocusedChild={true}
-      preferredChildFocusKey={lastPanel.items.length > 0 ? `panel-item-${lastPanel.items[0].id}` : undefined}
+      preferredChildFocusKey={firstFocusableItem(lastPanel) ? `panel-item-${firstFocusableItem(lastPanel)!.id}` : undefined}
       class="w-full h-full flex flex-col bg-[#181818] rounded-[1.5rem] p-6 overflow-hidden shadow-[0_16px_64px_rgba(0,0,0,0.6)]"
     >
       <!-- header -->

@@ -29,7 +29,7 @@ interface OverlayPanelState {
   history: PanelConfig[];
   open: (config: PanelConfig) => void;
   navigate: (config: PanelConfig) => void;
-  back: () => void;
+  back: () => boolean;
   update: (config: PanelConfig) => void;
   close: () => void;
 }
