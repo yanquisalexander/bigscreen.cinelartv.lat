@@ -16,6 +16,7 @@
   import { getExplore } from '@/features/content/explore';
   import { resolveImageUrl, isBackKey, resolveBackdrop, resolvePoster } from '@/utils/helpers';
   import { syncContinueWatching, syncRecommendations, exitApp, type AndroidTvHomeItem } from '@/services/NativeBridge';
+  import { useOverlayPanelStore } from '@/stores/overlayPanelStore';
   import { setFocus, getCurrentFocusKey, doesFocusableExist } from '@noriginmedia/norigin-spatial-navigation-core';
   import type { ContentItem, ExploreResponse } from '@/types/content';
   import { trackHomeLoaded, trackContentSelect, trackContentImpression } from '@/lib/analytics';
@@ -274,6 +275,9 @@
     void tick().then(() => {
       requestAnimationFrame(() => {
         if (cancelled) return;
+        // Si hay un panel overlay abierto (p. ej. actualización de la app),
+        // el foco le pertenece: no lo movemos al home al terminar de cargar.
+        if (useOverlayPanelStore.getState().panel) return;
         const target = remembered && doesFocusableExist(homeBrowseMemory.focusKey) ? homeBrowseMemory.focusKey : 'hero-view-more';
         if (doesFocusableExist(target)) setFocus(target);
         else focusNav();

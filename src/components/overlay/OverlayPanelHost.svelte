@@ -50,6 +50,7 @@
   let animState = $state<'in' | 'out' | 'hidden'>('hidden');
   let lastPanel = $state<PanelConfig | null>(null);
   let listEl = $state<HTMLDivElement | null>(null);
+  let hostEl = $state<HTMLDivElement | null>(null);
 
   /**
    * Primer item realmente enfocable del panel (los readOnly no registran
@@ -72,16 +73,48 @@
         setFocus(`panel-item-${item.id}`);
       } catch { /* focusable aún no registrado */ }
     }, 50);
-    // Defensa: si algo (home montándose tarde, filas, topnav) robó el foco
-    // justo después de abrir/actualizar el panel, lo recuperamos.
-    setTimeout(() => {
-      if (!panelHasFocus()) {
+  }
+
+  // Defensa activa: mientras el panel está abierto, el foco DOM pertenece al
+  // panel. Si cualquier cosa (hero del home al terminar de cargar, filas,
+  // topnav, restore de memoria de navegación) mueve el foco fuera, lo
+  // traemos de vuelta. `focusin` burbujea, así que captura cualquier
+  // setFocus/node.focus() fuera del panel.
+  $effect(() => {
+    const p = $svelteOverlayPanelStore.panel;
+    if (!p) return;
+
+    const reclaim = (rAF = true) => {
+      const item = firstFocusableItem(p);
+      if (!item) return;
+      const apply = () => {
         try {
           setFocus(`panel-item-${item.id}`);
         } catch { /* noop */ }
-      }
-    }, 600);
-  }
+      };
+      if (rAF) requestAnimationFrame(apply);
+      else apply();
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (hostEl?.contains(target)) return;
+      // El foco escapó del panel: recuperarlo.
+      reclaim();
+    };
+
+    document.addEventListener('focusin', onFocusIn);
+    // Chequeo periódico por si el foco se perdió sin evento (blur del doc).
+    const interval = window.setInterval(() => {
+      if (!panelHasFocus()) reclaim(false);
+    }, 400);
+
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      window.clearInterval(interval);
+    };
+  });
 
   // Back key listener for overlays
   $effect(() => {
@@ -122,6 +155,7 @@
 
 {#if animState !== 'hidden' && lastPanel}
   <div
+    bind:this={hostEl}
     class="fixed top-0 right-0 z-[9980] {animState === 'in' ? 'animate-panel-in' : 'animate-panel-out'}"
     style="top: 1.5rem; right: 1.5rem; bottom: 1.5rem; width: clamp(19rem, 26vw, 25.5rem);"
   >
