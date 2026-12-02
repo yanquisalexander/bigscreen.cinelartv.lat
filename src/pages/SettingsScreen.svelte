@@ -204,7 +204,7 @@
   class="w-full h-dvh bg-bg flex overflow-hidden"
 >
   <!-- Left panel sidebar -->
-  <nav class="flex-shrink-0 min-w-[clamp(140px,25vw,300px)] pt-[clamp(2rem,4vh,3rem)] pb-[clamp(3rem,8vh,4rem)] pl-[clamp(5.5rem,7vw,7.5rem)] pr-[clamp(2rem,4vw,3rem)] flex flex-col gap-[clamp(0.25rem,0.4vh,0.35rem)] overflow-y-auto scrollbar-none">
+  <nav class="flex-shrink-0 min-w-[clamp(140px,25vw,300px)] pt-[calc(var(--topnav-h)+1.5rem)] pb-[clamp(3rem,8vh,4rem)] pl-[clamp(5.5rem,7vw,7.5rem)] pr-[clamp(2rem,4vw,3rem)] flex flex-col gap-[clamp(0.25rem,0.4vh,0.35rem)] overflow-y-auto scrollbar-none">
     <!-- Profile card -->
     <Focusable
       focusKey="settings-profile"
@@ -274,7 +274,7 @@
           return true;
         }}
         focusedClass="!bg-white/10"
-        class="flex items-center gap-[clamp(0.75rem,1.2vw,1rem)] px-[clamp(0.75rem,1.2vw,1rem)] py-[clamp(0.5rem,0.8vh,0.65rem)] rounded-xl text-[0.95rem] font-medium cursor-pointer {isActive ? 'text-white bg-white/5' : 'text-text-secondary hover:text-white'}"
+        class="flex items-center gap-[clamp(0.75rem,1.2vw,1rem)] px-[clamp(0.75rem,1.2vw,1rem)] py-[clamp(0.5rem,0.8vh,0.65rem)] rounded-xl text-[0.95rem] font-medium cursor-pointer {isActive ? 'text-white bg-white/5' : 'text-white/75'}"
         playSound={true}
       >
         {#snippet children()}
@@ -305,7 +305,7 @@
         <h3 class="text-[0.75rem] font-bold uppercase tracking-wider text-text-secondary mb-[clamp(0.75rem,1.2vh,1rem)]">
           Reproducción
         </h3>
-        <div class="bg-surface rounded-2xl overflow-hidden">
+        <div class="flex flex-col border-t border-white/[0.06]">
           <!-- Modern Player -->
           <Focusable
             focusKey="settings-toggle-modern"
@@ -327,7 +327,7 @@
           >
             {#snippet children()}
               <div class="flex items-center gap-[clamp(0.75rem,1.2vw,1rem)] flex-1 min-w-0">
-                <Play class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-text-secondary" />
+                <Play class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-white/60" />
                 <div class="flex flex-col flex-1 min-w-0">
                   <span class="text-white text-[1.05rem] font-medium">
                     Reproductor moderno
@@ -339,7 +339,8 @@
               </div>
               <div class="relative inline-flex items-center w-[clamp(2.75rem,4.5vw,3.25rem)] h-[clamp(1.5rem,2.5vw,1.75rem)] rounded-full flex-shrink-0 {prefersModernPlayback ? 'bg-accent-light' : 'bg-white/20'}">
                 <div
-                  class="absolute top-1/2 -translate-y-1/2 w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md {prefersModernPlayback ? 'left-[clamp(1.4rem,2.3vw,1.7rem)]' : 'left-[clamp(0.2rem,0.35vw,0.3rem)]'}"
+                  class="absolute w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md"
+                  style="top: 50%; transform: translateY(-50%); left: {prefersModernPlayback ? 'calc(100% - clamp(1.1rem,1.8vw,1.3rem) - 0.2rem)' : '0.2rem'};"
                 ></div>
               </div>
             {/snippet}
@@ -372,7 +373,7 @@
           >
             {#snippet children()}
               <div class="flex items-center gap-[clamp(0.75rem,1.2vw,1rem)] flex-1 min-w-0">
-                <Tv class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-text-secondary" />
+                <Tv class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-white/60" />
                 <div class="flex flex-col flex-1 min-w-0">
                   <span class="text-white text-[1.05rem] font-medium">
                     Forzar mostrar anuncios
@@ -384,7 +385,8 @@
               </div>
               <div class="relative inline-flex items-center w-[clamp(2.75rem,4.5vw,3.25rem)] h-[clamp(1.5rem,2.5vw,1.75rem)] rounded-full flex-shrink-0 {forceShowAds ? 'bg-accent-light' : 'bg-white/20'}">
                 <div
-                  class="absolute top-1/2 -translate-y-1/2 w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md {forceShowAds ? 'left-[clamp(1.4rem,2.3vw,1.7rem)]' : 'left-[clamp(0.2rem,0.35vw,0.3rem)]'}"
+                  class="absolute w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md"
+                  style="top: 50%; transform: translateY(-50%); left: {forceShowAds ? 'calc(100% - clamp(1.1rem,1.8vw,1.3rem) - 0.2rem)' : '0.2rem'};"
                 ></div>
               </div>
             {/snippet}
@@ -413,7 +415,7 @@
           >
             {#snippet children()}
               <div class="flex items-center gap-[clamp(0.75rem,1.2vw,1rem)] flex-1 min-w-0">
-                <Info class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-text-secondary" />
+                <Info class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-white/60" />
                 <div class="flex flex-col flex-1 min-w-0">
                   <span class="text-white text-[1.05rem] font-medium">
                     Habilitar depuración
@@ -425,7 +427,8 @@
               </div>
               <div class="relative inline-flex items-center w-[clamp(2.75rem,4.5vw,3.25rem)] h-[clamp(1.5rem,2.5vw,1.75rem)] rounded-full flex-shrink-0 {debugMode ? 'bg-accent-light' : 'bg-white/20'}">
                 <div
-                  class="absolute top-1/2 -translate-y-1/2 w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md {debugMode ? 'left-[clamp(1.4rem,2.3vw,1.7rem)]' : 'left-[clamp(0.2rem,0.35vw,0.3rem)]'}"
+                  class="absolute w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md"
+                  style="top: 50%; transform: translateY(-50%); left: {debugMode ? 'calc(100% - clamp(1.1rem,1.8vw,1.3rem) - 0.2rem)' : '0.2rem'};"
                 ></div>
               </div>
             {/snippet}
@@ -438,7 +441,7 @@
         <h3 class="text-[0.75rem] font-bold uppercase tracking-wider text-text-secondary mb-[clamp(0.75rem,1.2vh,1rem)]">
           Audio
         </h3>
-        <div class="bg-surface rounded-2xl overflow-hidden">
+        <div class="flex flex-col border-t border-white/[0.06]">
           <Focusable
             focusKey="settings-toggle-nav-sound"
             onEnterPress={() => settingsStore.getState().setNavigationSoundEnabled(!navigationSoundEnabled)}
@@ -455,7 +458,7 @@
           >
             {#snippet children()}
               <div class="flex items-center gap-[clamp(0.75rem,1.2vw,1rem)] flex-1 min-w-0">
-                <Volume2 class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-text-secondary" />
+                <Volume2 class="w-[clamp(1.1rem,1.6vw,1.35rem)] h-[clamp(1.1rem,1.6vw,1.35rem)] text-white/60" />
                 <div class="flex flex-col flex-1 min-w-0">
                   <span class="text-white text-[1.05rem] font-medium">
                     Sonido de navegación
@@ -467,7 +470,8 @@
               </div>
               <div class="relative inline-flex items-center w-[clamp(2.75rem,4.5vw,3.25rem)] h-[clamp(1.5rem,2.5vw,1.75rem)] rounded-full flex-shrink-0 {navigationSoundEnabled ? 'bg-accent-light' : 'bg-white/20'}">
                 <div
-                  class="absolute top-1/2 -translate-y-1/2 w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md {navigationSoundEnabled ? 'left-[clamp(1.4rem,2.3vw,1.7rem)]' : 'left-[clamp(0.2rem,0.35vw,0.3rem)]'}"
+                  class="absolute w-[clamp(1.1rem,1.8vw,1.3rem)] h-[clamp(1.1rem,1.8vw,1.3rem)] rounded-full bg-white transition-all duration-200 shadow-md"
+                  style="top: 50%; transform: translateY(-50%); left: {navigationSoundEnabled ? 'calc(100% - clamp(1.1rem,1.8vw,1.3rem) - 0.2rem)' : '0.2rem'};"
                 ></div>
               </div>
             {/snippet}
@@ -480,7 +484,7 @@
         <h3 class="text-[0.75rem] font-bold uppercase tracking-wider text-text-secondary mb-[clamp(0.75rem,1.2vh,1rem)]">
           Apariencia
         </h3>
-        <div class="bg-surface rounded-2xl p-[clamp(1rem,2vw,1.5rem)]">
+        <div class="border-t border-white/[0.06] pt-[clamp(1rem,2vw,1.5rem)]">
           <p class="text-text-secondary text-[0.95rem] py-[clamp(1rem,2vh,1.25rem)]">
             El tamaño de la interfaz se adapta automáticamente a la resolución del televisor.
           </p>
@@ -492,7 +496,7 @@
         <h3 class="text-[0.75rem] font-bold uppercase tracking-wider text-text-secondary mb-[clamp(0.75rem,1.2vh,1rem)]">
           Privacidad
         </h3>
-        <div class="bg-surface rounded-2xl p-[clamp(1rem,2vw,1.5rem)]">
+        <div class="border-t border-white/[0.06] pt-[clamp(1rem,2vw,1.5rem)]">
           <p class="text-text-secondary text-[0.95rem] text-center py-[clamp(1rem,2vh,1.25rem)]">
             Próximamente
           </p>
@@ -504,7 +508,7 @@
         <h3 class="text-[0.75rem] font-bold uppercase tracking-wider text-text-secondary mb-[clamp(0.75rem,1.2vh,1rem)]">
           Información
         </h3>
-        <div class="bg-surface rounded-2xl overflow-hidden">
+        <div class="flex flex-col border-t border-white/[0.06]">
           {#each infoRows as row, i (i)}
             <Focusable
               focusKey="settings-info-{i}"
@@ -541,7 +545,7 @@
         </h3>
 
         <!-- App Quality -->
-        <div class="bg-surface rounded-2xl overflow-hidden mb-[clamp(0.75rem,1.5vh,1rem)]">
+        <div class="flex flex-col border-t border-white/[0.06] mb-[clamp(0.75rem,1.5vh,1rem)]">
           <Focusable
             focusKey="settings-cert-quality"
             onEnterPress={() => {}}
@@ -576,7 +580,7 @@
         </div>
 
         <!-- Nivel de certificación + features -->
-        <div class="bg-surface rounded-2xl overflow-hidden">
+        <div class="flex flex-col border-t border-white/[0.06]">
           <!-- Nivel de certificación -->
           <Focusable
             focusKey="settings-cert-level"

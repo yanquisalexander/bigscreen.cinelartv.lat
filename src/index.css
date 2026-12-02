@@ -849,6 +849,27 @@ body.app-quality-lite .tv-focus-depth[data-focused="true"] {
   box-shadow: none;
 }
 
+/* Ajustes: foco Material/Prime — superficie elevada + contorno sutil.
+   Se aplica por focus-key para no depender de las clases utilitarias. */
+[data-focus-key^="settings-"] {
+  /* Anulamos el tv-focus-depth global: en ajustes el estado normal no debe
+     verse apagado (opacity .82 + saturate .92 se lee como "disabled"). */
+  opacity: 1 !important;
+  filter: none !important;
+  transform: none !important;
+  border-radius: .75rem;
+  transition:
+    background-color var(--motion-fast) ease-out,
+    box-shadow var(--motion-fast) ease-out;
+}
+[data-focus-key^="settings-"][data-focused="true"] {
+  background: rgba(255, 255, 255, .08) !important;
+  box-shadow: inset 0 0 0 .125rem rgba(255, 255, 255, .8);
+}
+body.app-quality-lite [data-focus-key^="settings-"][data-focused="true"] {
+  box-shadow: none;
+}
+
 /* ── Microinteracciones ───────────────────────────────────────────────────── */
 
 /* Press: usa `scale` (propiedad independiente) para no pisar el lift de foco. */
