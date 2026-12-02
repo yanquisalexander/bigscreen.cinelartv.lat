@@ -218,8 +218,7 @@
           onEnterPress={() => handleSelectProfile(profile)}
           autoFocus={index === 0}
           focusStyle="none"
-          focusedClass="[&_img]:opacity-100 [&_img]:ring-[0.1875rem] [&_img]:ring-white [&_img]:ring-offset-[0.1875rem] [&_img]:ring-offset-bg [&_span]:text-white [&_span]:font-bold"
-          class="flex items-center gap-5 transition-colors cursor-pointer group {isSelecting ? 'opacity-50' : ''}"
+          class="profile-focus-item flex items-center gap-5 transition-colors cursor-pointer group {isSelecting ? 'opacity-50' : ''}"
           playSound={true}
         >
           {#snippet children()}
@@ -253,8 +252,7 @@
         focusKey="logout-btn"
         onEnterPress={handleLogout}
         focusStyle="none"
-        focusedClass="[&_div]:bg-white/10 [&_div]:ring-[0.1875rem] [&_div]:ring-white [&_div]:ring-offset-[0.1875rem] [&_div]:ring-offset-bg [&_span]:text-white [&_span]:font-bold"
-        class="flex items-center gap-5 transition-colors cursor-pointer group"
+        class="logout-focus-item flex items-center gap-5 transition-colors cursor-pointer group"
         playSound={true}
       >
         {#snippet children()}
@@ -321,3 +319,34 @@
     onCancel={handleCancelExit}
   />
 {/if}
+
+<style>
+  /*
+   * Foco con CSS plano (atributo data-focused + box-shadow rgba/hex).
+   * Las utilidades ring-* de Tailwind v4 dependen de @property/--tw-ring-*,
+   * que los WebViews legacy no soportan: el borde no se pintaba.
+   */
+  :global(.profile-focus-item[data-focused='true'] img) {
+    opacity: 1;
+    box-shadow:
+      0 0 0 0.1875rem #0a0a0a, /* ring-offset (gap contra el fondo) */
+      0 0 0 0.375rem #ffffff; /* ring */
+  }
+
+  :global(.profile-focus-item[data-focused='true'] span) {
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  :global(.logout-focus-item[data-focused='true'] > div:first-child) {
+    background-color: rgba(255, 255, 255, 0.1);
+    box-shadow:
+      0 0 0 0.1875rem #0a0a0a,
+      0 0 0 0.375rem #ffffff;
+  }
+
+  :global(.logout-focus-item[data-focused='true'] span) {
+    color: #ffffff;
+    font-weight: 700;
+  }
+</style>
