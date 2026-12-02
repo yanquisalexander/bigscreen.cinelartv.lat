@@ -64,6 +64,13 @@ export class PlayerControlsElement extends LitElement {
 
     :host(.controls-hidden) .controls-overlay { pointer-events: none; }
 
+    /* Mientras el tile de "A continuación" está visible, el resto del player
+       no se muestra ni recibe foco: solo Ver ahora / Cancelar. */
+    :host(.next-card-active) .controls-overlay,
+    :host(.next-card-active) .bottom-scrim,
+    :host(.next-card-active) .top-scrim,
+    :host(.next-card-active) .player-watermark { opacity: 0; pointer-events: none; }
+
     :host([rail-expanded]) .bottom-scrim,
     :host(.controls-hidden) .bottom-scrim {
       opacity: 0;
@@ -328,6 +335,8 @@ export class PlayerControlsElement extends LitElement {
   @property({ type: Boolean, attribute: 'show-controls', reflect: true }) showControls!: boolean;
   @property({ type: Boolean, attribute: 'supports-pip' }) supportsPip = false;
   @property({ type: Boolean, attribute: 'promo-active', reflect: true }) promoActive = false;
+
+  @state() private _nextCardVisible = false;
 
   constructor() {
     super();
@@ -598,6 +607,7 @@ export class PlayerControlsElement extends LitElement {
         .clientEndpoint=${this.clientEndpoint}
         @play-next=${this.playNextEpisode}
         @cancel-next=${this.cancelNextEpisode}
+        @next-card-visibility=${this._handleNextCardVisibility}
       ></tv-player-next-card>
 
       ${this.isBuffering ? html`
@@ -691,7 +701,9 @@ export class PlayerControlsElement extends LitElement {
 
   private _startLogicTimer() {
     this.logicTimer = setInterval(() => {
-      if (!this.videoEl || this.videoEl.paused) return;
+      // No exigir reproducción: si el usuario busca cerca del final en pausa,
+      // la tarjeta de "A continuación" también debe aparecer.
+      if (!this.videoEl) return;
       const ct = this.videoEl.currentTime;
       const dur = this.videoEl.duration || 0;
 
@@ -705,7 +717,16 @@ export class PlayerControlsElement extends LitElement {
       else if (!active && this.skipSegment) this.skipSegment = null;
 
       if (this.nextEpisode && dur > 60) {
-        const nearEnd = ct > 0 && (dur - ct) <= 30;
+        // El API marca el momento exacto con un segmento `next_episode`
+        // (en este caso a partir de 8211.88s). Si no hay segmento, caemos
+        // al fallback clásico de los últimos 30 segundos.
+        const nextSegment = this.segments.find((s) =>
+          (s.segment_type === 'next_episode' || s.type === 'next_episode') &&
+          ct >= (s.start ?? s.start_time ?? 0)
+        );
+        const nearEnd = nextSegment
+          ? true
+          : (ct > 0 && (dur - ct) <= 30);
         const card = this._nextCardRef;
         if (nearEnd) {
           if (card && typeof card.show === 'function') card.show();
@@ -815,6 +836,8 @@ export class PlayerControlsElement extends LitElement {
 
       // Promo bar owns focus — do not steal arrow keys or re-show controls
       if (this.promoActive) return;
+      // El tile de siguiente episodio es modal: no resucitar los controles.
+      if (this._nextCardVisible) return;
 
       const currentFocus = getCurrentFocusKey() ?? '';
       if (this.settingsOpen || currentFocus.startsWith('player-settings') || this.showControls) return;
@@ -832,6 +855,7 @@ export class PlayerControlsElement extends LitElement {
 
   private _canFocusControl(focusKey: string): boolean {
     if (!focusKey) return false;
+    if (this._nextCardVisible && focusKey !== 'watch-next-play' && focusKey !== 'watch-next-cancel') return false;
     if (focusKey.startsWith('rail-ep-item-') && !this.railExpanded) return false;
     if (focusKey === 'watch-seekbar' && (!this.showControls || this.railExpanded)) return false;
     if (focusKey === 'watch-skip' && !this.skipSegment) return false;
@@ -982,6 +1006,23 @@ export class PlayerControlsElement extends LitElement {
     const key = source?.getAttribute('focus-key');
     this._restartControlsHideTimer();
 
+    if (this._nextCardVisible) {
+      const direction = custom.detail?.direction;
+      if (key === 'watch-next-play' && direction === 'down') {
+        custom.preventDefault();
+        this._focusControl('watch-next-cancel');
+        return;
+      }
+      if (key === 'watch-next-cancel' && direction === 'up') {
+        custom.preventDefault();
+        this._focusControl('watch-next-play');
+        return;
+      }
+      // Sin salida lateral: el foco queda confinado en las dos acciones.
+      custom.preventDefault();
+      return;
+    }
+
     if (key === 'watch-settings' && custom.detail?.direction === 'left') { custom.preventDefault(); this._focusControl(this.supportsPip ? 'watch-pip' : 'watch-captions'); return; }
     if (key === 'watch-pip' && custom.detail?.direction === 'left') { custom.preventDefault(); this._focusControl('watch-captions'); return; }
     if (key === 'watch-pip' && custom.detail?.direction === 'right') { custom.preventDefault(); this._focusControl('watch-settings'); return; }
@@ -1047,6 +1088,20 @@ export class PlayerControlsElement extends LitElement {
     this.dispatchEvent(new CustomEvent('restart-video', { bubbles: true, composed: true }));
   }
 
+  private _handleNextCardVisibility = (e: CustomEvent<{ visible?: boolean }>) => {
+    const visible = Boolean(e.detail?.visible);
+    this._nextCardVisible = visible;
+    this.classList.toggle('next-card-active', visible);
+    if (visible) {
+      this.settingsOpen = false;
+      this.railExpanded = false;
+      this.showControls = false;
+      requestAnimationFrame(() => this._focusControl('watch-next-play'));
+    } else {
+      requestAnimationFrame(() => this._focusControl('watch-playpause'));
+    }
+  };
+
   playNextEpisode() {
     if (!this.nextEpisode || !this.contentId) return;
     const nextCard = this.renderRoot.querySelector('tv-player-next-card') as any;
@@ -1059,6 +1114,7 @@ export class PlayerControlsElement extends LitElement {
 
   cancelNextEpisode() {
     const nextCard = this.renderRoot.querySelector('tv-player-next-card') as any;
-    if (nextCard && typeof nextCard.hide === 'function') nextCard.hide();
+    if (nextCard && typeof nextCard.dismiss === 'function') nextCard.dismiss();
+    else if (nextCard && typeof nextCard.hide === 'function') nextCard.hide();
   }
 }
