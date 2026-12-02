@@ -7,6 +7,8 @@
   import { useAmbientStore } from '@/stores/ambientStore';
   import type { ContentItem } from '@/types/content';
   import { resolvePoster, resolveBackdrop } from '@/utils/helpers';
+  import { getCardBadge } from '@/utils/badges';
+  import ContentBadge from './ContentBadge.svelte';
 
   interface Props {
     title?: string;
@@ -275,6 +277,7 @@
         {@const posterImage = resolvePoster(item.images, item.cover_resized ?? item.cover, clientEndpoint)}
         {@const rankConfig = RANKS[rank]}
         {@const isTop3 = rank <= 3}
+        {@const badge = getCardBadge(item)}
 
         <div
           class="top10-card"
@@ -308,6 +311,9 @@
                 <div class="top10-fallback">{(item.title ?? '?').charAt(0)}</div>
               {/if}
               <div class="top10-gradient"></div>
+              {#if badge}
+                <ContentBadge {badge} />
+              {/if}
               {#if rank === 1}
                 <div class="top10-crown" style="background-color: {rankConfig?.color}">
                   <span class="top10-crown-text">1</span>

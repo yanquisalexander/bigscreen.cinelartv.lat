@@ -7,6 +7,8 @@
   import { useAmbientStore } from '@/stores/ambientStore';
   import type { ContentItem } from '@/types/content';
   import { resolveBackdrop, resolveImageUrl } from '@/utils/helpers';
+  import { getCardBadge } from '@/utils/badges';
+  import ContentBadge from './ContentBadge.svelte';
 
   interface EpisodeInfo {
     title?: string;
@@ -377,6 +379,7 @@
         {@const progress = progressPercent(item)}
         {@const epLabel = isContinueWatching ? episodeLabel(item) : null}
         {@const remainLabel = isContinueWatching ? remainingLabel(item) : null}
+        {@const badge = getCardBadge(item)}
 
         <div
           class="home-card"
@@ -397,6 +400,9 @@
               />
             {:else}
               <div class="home-card-fallback">{(item.title ?? '?').charAt(0)}</div>
+            {/if}
+            {#if badge}
+              <ContentBadge {badge} />
             {/if}
             {#if progress > 0}
               <div class="home-card-progress">
