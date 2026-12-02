@@ -318,28 +318,28 @@
     opacity: 0.6;
   }
 
-  .profile-item[data-focused='true'] .profile-avatar {
+  :global(.profile-item[data-focused='true']) :global(.profile-avatar) {
     opacity: 1;
     border: 0.1875rem solid #fff;
     box-sizing: border-box;
   }
 
-  .profile-item[data-focused='true'] .profile-avatar-wrap {
+  :global(.profile-item[data-focused='true']) :global(.profile-avatar-wrap) {
     box-shadow: 0 0 0 0.1875rem #0a0a0a;
   }
 
-  .profile-item[data-focused='true'] .profile-name {
+  :global(.profile-item[data-focused='true']) :global(.profile-name) {
     color: #fff;
     font-weight: 700;
   }
 
-  .logout-item[data-focused='true'] .logout-avatar {
+  :global(.logout-item[data-focused='true']) :global(.logout-avatar) {
     background: rgba(255, 255, 255, 0.1);
     border: 0.1875rem solid #fff;
     box-sizing: border-box;
   }
 
-  .logout-item[data-focused='true'] .logout-name {
+  :global(.logout-item[data-focused='true']) :global(.logout-name) {
     color: #fff;
     font-weight: 700;
   }
