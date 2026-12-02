@@ -218,16 +218,16 @@
           onEnterPress={() => handleSelectProfile(profile)}
           autoFocus={index === 0}
           focusStyle="none"
-          focusedClass=""
-          class="profile-item flex items-center gap-5 transition-colors cursor-pointer group {isSelecting ? 'opacity-50' : ''}"
+          focusedClass="[&_img]:opacity-100 [&_img]:ring-[0.1875rem] [&_img]:ring-white [&_img]:ring-offset-[0.1875rem] [&_img]:ring-offset-bg [&_span]:text-white [&_span]:font-bold"
+          class="flex items-center gap-5 transition-colors cursor-pointer group {isSelecting ? 'opacity-50' : ''}"
           playSound={true}
         >
           {#snippet children()}
-            <div class="profile-avatar-wrap relative w-16 h-16 rounded-full shrink-0">
+            <div class="relative w-16 h-16 rounded-full shrink-0">
               <img
                 src={avatarUrl}
                 alt={profile.name}
-                class="profile-avatar w-full h-full rounded-full object-cover"
+                class="w-full h-full rounded-full object-cover opacity-60 transition-all"
                 onerror={(e) => {
                   (e.currentTarget as HTMLImageElement).style.display = 'none';
                 }}
@@ -239,7 +239,7 @@
               {/if}
             </div>
 
-            <span class="profile-name text-white/60 text-lg font-medium tracking-wide transition-colors group-hover:text-white">
+            <span class="text-white/60 text-lg font-medium tracking-wide transition-colors group-hover:text-white">
               {profile.name}
             </span>
           {/snippet}
@@ -253,14 +253,15 @@
         focusKey="logout-btn"
         onEnterPress={handleLogout}
         focusStyle="none"
-        class="logout-item flex items-center gap-5 transition-colors cursor-pointer group"
+        focusedClass="[&_div]:bg-white/10 [&_div]:ring-[0.1875rem] [&_div]:ring-white [&_div]:ring-offset-[0.1875rem] [&_div]:ring-offset-bg [&_span]:text-white [&_span]:font-bold"
+        class="flex items-center gap-5 transition-colors cursor-pointer group"
         playSound={true}
       >
         {#snippet children()}
-          <div class="logout-avatar w-16 h-16 rounded-full bg-white/5 flex items-center justify-center shrink-0 transition-all">
+          <div class="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center shrink-0 transition-all">
             <LogOut class="w-6 h-6 text-white/40" />
           </div>
-          <span class="logout-name text-white/40 text-sm font-medium tracking-wide">
+          <span class="text-white/40 text-sm font-medium tracking-wide">
             Cerrar sesión
           </span>
         {/snippet}
@@ -312,38 +313,6 @@
     </div>
   {/if}
 </div>
-
-<style>
-  .profile-avatar {
-    opacity: 0.6;
-  }
-
-  :global(.profile-item[data-focused='true']) :global(.profile-avatar) {
-    opacity: 1;
-    border: 0.1875rem solid #fff;
-    box-sizing: border-box;
-  }
-
-  :global(.profile-item[data-focused='true']) :global(.profile-avatar-wrap) {
-    box-shadow: 0 0 0 0.1875rem #0a0a0a;
-  }
-
-  :global(.profile-item[data-focused='true']) :global(.profile-name) {
-    color: #fff;
-    font-weight: 700;
-  }
-
-  :global(.logout-item[data-focused='true']) :global(.logout-avatar) {
-    background: rgba(255, 255, 255, 0.1);
-    border: 0.1875rem solid #fff;
-    box-sizing: border-box;
-  }
-
-  :global(.logout-item[data-focused='true']) :global(.logout-name) {
-    color: #fff;
-    font-weight: 700;
-  }
-</style>
 
 {#if showExitDialog}
   <ExitDialog
