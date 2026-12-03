@@ -15,6 +15,7 @@ import { navigateBack } from '@/services/appNavigation';
   import { isBackKey } from '@/utils/helpers';
   import { setFocus, doesFocusableExist } from '@noriginmedia/norigin-spatial-navigation-core';
   import type { ContentDetail } from '@/types/content';
+  import { detectEpisodeBase, displayEpisodeNumber } from '@/utils/episodeNumbers';
   import { isTVShow } from '@/types/content';
 
   interface Props {
@@ -42,7 +43,15 @@ import { navigateBack } from '@/services/appNavigation';
   // Clamp: la temporada seleccionada no debe sobrevivir a un cambio de serie
   // ni salirse de rango si la nueva tiene menos temporadas.
   const safeSelectedSeason = $derived(Math.max(0, Math.min(selectedSeason, seasons.length - 1)));
-  const currentEpisodes = $derived(seasons[safeSelectedSeason]?.episodes ?? []);
+  // El API mezcla series con position 0-based y 1-based: calculamos el
+  // número visible una sola vez para todo el detalle.
+  const episodeBase = $derived(detectEpisodeBase(seasons.flatMap((season) => season.episodes ?? [])));
+  const currentEpisodes = $derived(
+    (seasons[safeSelectedSeason]?.episodes ?? []).map((episode, index) => ({
+      ...episode,
+      episodeNumber: displayEpisodeNumber(episode.position, index, episodeBase),
+    }))
+  );
   const relatedContent = $derived(content?.related_content ?? []);
 
   const firstEpisodeId = $derived(currentEpisodes[0]?.id);

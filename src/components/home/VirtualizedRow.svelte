@@ -294,10 +294,9 @@
   function episodeLabel(item: ContentItem): string | null {
     const ep = getEpisode(item);
     if (!ep) return null;
-    if (ep.title) return ep.title;
-    // position es 0-based en la API (Episodio 1 -> position: 0).
-    if (typeof ep.position === 'number') return `Episodio ${ep.position + 1}`;
-    return null;
+    // El API manda el título del episodio ("Episodio 29", "Kally Cambia de
+    // Vida"...). position no es fiable: hay series 0-based y 1-based.
+    return ep.title || null;
   }
 
   function remainingLabel(item: ContentItem): string | null {
