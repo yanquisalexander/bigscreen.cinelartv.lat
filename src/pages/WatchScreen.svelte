@@ -20,6 +20,7 @@
   } from "@/features/content/api";
   import { createPlayerEngine } from "@/services/player/playerEngine.svelte";
   import { resolveBackdrop, resolvePoster } from "@/utils/helpers";
+  import { detectEpisodeBase, displayEpisodeNumber } from "@/utils/episodeNumbers";
   import {
     addContinueWatching,
     prefersNative as prefersNativePlayer,
@@ -171,15 +172,22 @@
 
   const allEpisodes = $derived.by(() => {
     if (!watchData?.seasons) return [];
-    const result: FlatEpisode[] = [];
+    const flat: (FlatEpisode & { indexInSeason: number })[] = [];
     for (const [seasonIndex, season] of watchData.seasons.entries()) {
-      // position es 0-based en la API (temporadas y episodios).
-      const seasonNum = (season.position ?? seasonIndex) + 1;
-      for (const ep of season.episodes ?? []) {
-        result.push({ ...ep, seasonNumber: seasonNum });
+      // position de temporada puede venir 0-based o 1-based según el título.
+      const seasonPosition = season.position;
+      const seasonNum = typeof seasonPosition === 'number' && seasonPosition > 0
+        ? seasonPosition
+        : seasonIndex + 1;
+      for (const [epIndex, ep] of (season.episodes ?? []).entries()) {
+        flat.push({ ...ep, seasonNumber: seasonNum, indexInSeason: epIndex });
       }
     }
-    return result;
+    const base = detectEpisodeBase(flat);
+    return flat.map(({ indexInSeason, ...ep }) => ({
+      ...ep,
+      episodeNumber: displayEpisodeNumber(ep.position, indexInSeason, base),
+    }));
   });
 
   const currentEpisodeIndex = $derived.by(() => {
