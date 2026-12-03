@@ -23,18 +23,38 @@
   const preferredTab = $derived(router.location.startsWith('/search') ? 'nav-search' : router.location.startsWith('/live') ? 'nav-live' : router.location.startsWith('/settings') ? 'nav-settings' : 'nav-home');
 
   let navEl: HTMLElement | undefined = $state();
-  let indicator = $state({ left: 0, width: 0 });
+  let indicator = $state({ left: 0, width: 0, visible: false });
 
   async function updateIndicator(key: string) {
     await tick();
     const el = navEl?.querySelector(`[data-focus-key="${key}"]`) as HTMLElement | null;
     if (!el) return;
-    indicator = { left: el.offsetLeft, width: el.offsetWidth };
+    indicator = { left: el.offsetLeft, width: el.offsetWidth, visible: indicator.visible };
   }
 
   $effect(() => {
     const key = preferredTab;
     void updateIndicator(key);
+  });
+
+  // La pastilla sigue al elemento enfocado dentro de las pestañas.
+  $effect(() => {
+    if (!navEl) return;
+    const sync = () => {
+      const focused = navEl?.querySelector('[data-focused="true"][data-focus-key]') as HTMLElement | null;
+      if (!focused) {
+        // El foco salió a los botones de ajustes/perfil o al contenido:
+        // ocultamos la pastilla para no dejar bg blanco bajo texto blanco.
+        indicator.visible = false;
+        void updateIndicator(preferredTab);
+        return;
+      }
+      indicator.visible = true;
+      void updateIndicator(focused.getAttribute('data-focus-key') ?? preferredTab);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(navEl, { attributes: true, subtree: true, attributeFilter: ['data-focused'] });
+    return () => observer.disconnect();
   });
 
   $effect(() => {
@@ -72,7 +92,8 @@
 <FocusContainer focusKey="topnav" focusable={false} preferredChildFocusKey={preferredTab} saveLastFocusedChild={true} onUpdateHasFocusedChild={onFocusChange} class="tv-top-navigation">
   <div class="brand"><CinelarLogo class="h-full w-auto" /></div>
   <nav aria-label="Navegación principal" bind:this={navEl}>
-    <span class="nav-indicator" style="transform: translateX({indicator.left}px); width: {indicator.width}px;"></span>
+    <span class="nav-indicator nav-indicator-line" class:active={!indicator.visible} style="transform: translateX({indicator.left}px); width: {indicator.width}px;"></span>
+    <span class="nav-indicator nav-indicator-pill" class:active={indicator.visible} style="transform: translateX({indicator.left}px); width: {indicator.width}px;"></span>
     {#each items as item}
       {@const active = router.location.startsWith(item.path) || (item.key === 'home' && router.location.startsWith('/content/'))}
       <Focusable focusKey="nav-{item.key}" onEnterPress={() => push(item.path)} onArrowPress={focusContent} focusStyle="none" class="navigation-tab {active ? 'selected' : ''}">
@@ -97,25 +118,40 @@
   :global(.tv-top-navigation) { position: absolute; inset: 0 0 auto; height: var(--topnav-h); display: flex; align-items: center; justify-content: space-between; gap: 1.3333rem; padding: 0 var(--tv-content-inset); z-index: 60; background: none; }
   .brand { height: 1.3333rem; width: 12rem; }
   nav { display: flex; align-items: center; gap: 0.4333rem; position: relative; }
-  /* Subrayado de la pestaña activa (Fable tabIndicator): 2dp, blanco y con
-     la misma transición elástica que el tab indicator de Prime (~300ms). */
-  .nav-indicator { position: absolute; left: 0; bottom: 0; height: .125rem; border-radius: 666rem; background: #fff; pointer-events: none; z-index: 0; transition: transform 300ms var(--ease-out-expo), width 300ms var(--ease-out-expo); }
-  :global(.navigation-tab) { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.9667rem; border-radius: .375rem; color: #b9b9bd; background: transparent; cursor: pointer; font-size: 1rem; font-weight: 550; transition: color var(--motion-fast) ease-out, background-color var(--motion-fast) ease-out; white-space: nowrap; }
+  /* Dos capas separadas: morphing entre línea y pastilla animaba top/height
+     y salía desde arriba con radio full. Aquí solo se desplaza y hace fade. */
+  .nav-indicator {
+    position: absolute; left: 0; background: #fff;
+    pointer-events: none; z-index: 0; opacity: 0;
+    will-change: transform, width, opacity;
+    transition:
+      transform 300ms var(--ease-out-expo),
+      width 300ms var(--ease-out-expo),
+      opacity var(--motion-fast) ease-out;
+  }
+  .nav-indicator.active { opacity: 1; }
+  .nav-indicator-line { bottom: 0; height: .125rem; border-radius: 999rem; }
+  .nav-indicator-pill { top: 50%; height: 2.25rem; margin-top: -1.125rem; border-radius: .375rem; }
+  :global(.navigation-tab) { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.9667rem; border-radius: .375rem; color: #b9b9bd; background: transparent; cursor: pointer; font-size: 1rem; font-weight: 600; transition: color var(--motion-fast) ease-out; white-space: nowrap; }
   :global(.navigation-tab.selected) { color: #fff; }
-  /* pvui_top_navigation_focused_border_inset = 2dp: contorno blanco inward,
-     sin invertir el fondo. `data-focused` se pone desde JS, por eso :global. */
   :global(.navigation-tab[data-focused="true"]) {
-    box-shadow: inset 0 0 0 .125rem #fff;
-    color: #fff;
+    color: #000;
     background: transparent;
+    outline: none;
+    box-shadow: none !important;
+    transform: none !important;
+    filter: none !important;
   }
   .utilities { display: flex; justify-content: flex-end; gap: .50rem; width: 12rem; }
-  :global(.navigation-utility) { box-sizing: border-box; flex: 0 0 2.25rem; width: 2.25rem; min-width: 2.25rem; max-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; max-height: 2.25rem; aspect-ratio: 1 / 1; padding: 0; display: flex; align-items: center; justify-content: center; border: .125rem solid transparent; border-radius: 50%; background: transparent; color: #d0d0d4; cursor: pointer; transition: border-color 120ms ease-out, background-color 120ms ease-out, color 120ms ease-out; }
+  :global(.navigation-utility) { box-sizing: border-box; flex: 0 0 2.25rem; width: 2.25rem; min-width: 2.25rem; max-width: 2.25rem; height: 2.25rem; min-height: 2.25rem; max-height: 2.25rem; aspect-ratio: 1 / 1; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: #d0d0d4; cursor: pointer; transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out; }
   :global(.navigation-utility[data-focused="true"]),
   :global(.navigation-settings[data-focused="true"]) {
-    background: transparent;
-    color: #fff;
-    box-shadow: inset 0 0 0 .125rem #fff;
+    background: #fff;
+    color: #000;
+    outline: none;
+    box-shadow: none !important;
+    transform: none !important;
+    filter: none !important;
   }
   .utilities img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
   .utility-icon { font-size: 1.25rem; line-height: 1; }
