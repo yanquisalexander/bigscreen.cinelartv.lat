@@ -215,16 +215,63 @@
   });
 
   function classifyPlayerError(err: any): 'DRM' | 'MANIFEST' | 'MEDIA' | 'NETWORK' | 'PLAYER' | 'UNKNOWN' {
-    const code = err?.code ?? err?.status ?? 0;
+    // Códigos Shaka: 1xxx red, 2xxx texto, 3xxx media/códec,
+    // 4xxx manifiesto, 5xxx DRM. Las palabras clave son solo fallback
+    // para errores propios que no traen código Shaka.
+    const code = Number(err?.code ?? err?.status ?? 0);
     const msg = String(err?.message ?? err?.name ?? '').toLowerCase();
-    if (code >= 2000 && code < 3000) return 'DRM';
-    if (code >= 3000 && code < 4000) return 'MANIFEST';
-    if (code >= 4000 && code < 5000) return 'MEDIA';
-    if (msg.includes('network') || msg.includes('fetch') || msg.includes('cors') || code === 1002) return 'NETWORK';
-    if (msg.includes('drm') || msg.includes('license') || msg.includes('encrypted')) return 'DRM';
-    if (msg.includes('manifest') || msg.includes('mpd') || msg.includes('m3u8')) return 'MANIFEST';
+
+    if (code >= 1000 && code < 2000) return 'NETWORK';
+    if (code >= 2000 && code < 3000) return 'PLAYER'; // subtítulos/texto
+    if (code >= 3000 && code < 4000) return 'MEDIA';
+    if (code >= 4000 && code < 5000) return 'MANIFEST';
+    if (code >= 5000 && code < 6000) return 'DRM';
+
+    if (/codec|unsupported|not supported|decode|media source|sourcebuffer/.test(msg)) return 'MEDIA';
+    if (/drm|license|encrypted|key system|cdm/.test(msg)) return 'DRM';
+    if (/manifest|mpd|m3u8|playlist/.test(msg)) return 'MANIFEST';
+    if (/network|fetch|cors|offline|timeout|connection/.test(msg)) return 'NETWORK';
     return 'PLAYER';
   }
+
+  // Errores del reproductor en lenguaje de usuario: nada de códigos Shaka
+  // ni mensajes internos en el texto principal.
+  const playerErrorInfo = $derived.by(() => {
+    const err = playerError;
+    if (!err) return null;
+    // 3001 (MediaSource no soportado) y 3002 (códec no soportado) entran
+    // aquí directamente por código; el resto de MEDIA también.
+    const kind = classifyPlayerError(err);
+
+    if (kind === 'MEDIA') {
+      return {
+        title: 'Tu dispositivo no puede reproducir este contenido',
+        description: 'Puede que falte un códec compatible. Prueba con otro título o actualiza la app e inténtalo de nuevo.',
+      };
+    }
+    if (kind === 'DRM') {
+      return {
+        title: 'Este contenido está protegido',
+        description: 'Tu dispositivo no puede abrirlo ahora. Asegúrate de tener la app actualizada y vuelve a intentarlo.',
+      };
+    }
+    if (kind === 'NETWORK') {
+      return {
+        title: 'No pudimos conectar',
+        description: 'Comprueba tu conexión a internet y vuelve a intentarlo.',
+      };
+    }
+    if (kind === 'MANIFEST') {
+      return {
+        title: 'El video no está disponible',
+        description: 'Este título no se puede cargar ahora. Inténtalo de nuevo en unos minutos.',
+      };
+    }
+    return {
+      title: 'No pudimos iniciar el reproductor',
+      description: 'Vuelve a intentarlo. Si sigue sin funcionar, reinicia la app.',
+    };
+  });
 
   function stopStreamPing() {
     if (pingIntervalId) {
@@ -1163,10 +1210,10 @@ const handleAdComplete = () => {
 
     <div class="flex flex-col items-start text-left max-w-3xl">
       <h1 class="text-white text-[3rem] font-bold mb-4 leading-tight">
-        Ha ocurrido un error
+        {playerErrorInfo?.title ?? 'Ha ocurrido un error'}
       </h1>
       <p class="text-white/75 text-[1.15rem] leading-relaxed mb-8 max-w-2xl">
-        No podemos reproducir este título en este momento. Inténtalo de nuevo más tarde o selecciona otro título.
+        {playerErrorInfo?.description ?? 'No podemos reproducir este título en este momento. Inténtalo de nuevo más tarde o selecciona otro título.'}
       </p>
 
       <div class="flex items-center gap-4 mb-6">
@@ -1204,7 +1251,7 @@ const handleAdComplete = () => {
       </div>
 
       <p class="text-white/35 text-xs font-mono tracking-wide mt-2">
-        Código: {playerError.code != null ? playerError.code : "SHAKA-ERR-500"} {playerError.message ? `(${playerError.message})` : ""}
+        Código: {playerError.code != null ? playerError.code : "PLAYER-ERR"}
       </p>
     </div>
   </FocusContainer>
