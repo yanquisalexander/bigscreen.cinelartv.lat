@@ -198,7 +198,9 @@
   const currentSeasonNumber = $derived.by(() => {
     if (!watchData?.episode?.season_id || !watchData?.seasons) return null;
     const idx = watchData.seasons.findIndex((s) => s.id === watchData.episode!.season_id);
-    return idx >= 0 ? ((watchData.seasons[idx].position ?? idx) + 1) : null;
+    if (idx < 0) return null;
+    const pos = watchData.seasons[idx].position;
+    return typeof pos === 'number' && pos > 0 ? pos : idx + 1;
   });
 
   const nextEpisode = $derived.by(() => {
