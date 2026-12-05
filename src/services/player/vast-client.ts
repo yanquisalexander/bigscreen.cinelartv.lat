@@ -232,7 +232,12 @@ function parseVastXml(xmlText: string): { ads: VastAdInternal[]; topErrorUrls: s
           const rawSkip = linear.getAttribute('skipoffset') || linear.getAttribute('skipOffset') || linear.getAttribute('skip-offset');
           skipOffset = parseSkipOffset(rawSkip, duration);
           mediaFiles = parseMediaFiles(linear);
-          const ct = getFirstText(linear, 'VideoClickThrough');
+          // VAST estándar usa <VideoClicks><ClickThrough>, no <VideoClickThrough>.
+          // Aceptamos ambos nombres por si el tag del servidor varía.
+          const ct =
+            getFirstText(linear, 'ClickThrough') ||
+            getFirstText(linear, 'VideoClickThrough') ||
+            getFirstText(linear, 'ClickThroughUrl');
           if (ct) clickThroughUrl = ct;
           clickTrackingUrls = getAllTexts(linear, 'ClickTracking');
         }

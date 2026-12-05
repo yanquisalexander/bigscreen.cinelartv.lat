@@ -41,12 +41,13 @@ export class AdOverlayElement extends LitElement {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: width 550ms cubic-bezier(0.16, 1, 0.3, 1),
-              height 550ms cubic-bezier(0.16, 1, 0.3, 1),
-              left 550ms cubic-bezier(0.16, 1, 0.3, 1),
-              top 550ms cubic-bezier(0.16, 1, 0.3, 1),
-              transform 550ms cubic-bezier(0.16, 1, 0.3, 1),
-              border-radius 550ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* Misma curva que el panel de ajustes del player. */
+  transition: width var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+              height var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+              left var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+              top var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+              transform var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+              border-radius var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
   transform: translateZ(0);
   will-change: width, height, transform;
 }
@@ -80,7 +81,7 @@ export class AdOverlayElement extends LitElement {
   background: radial-gradient(circle at 30% 50%, rgba(25,25,30,0.9) 0%, #000 75%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 500ms ease;
+  transition: opacity var(--motion-base, 350ms) ease;
 }
 .shrunk-ambient-bg.visible { opacity: 1; }
 
@@ -95,7 +96,7 @@ export class AdOverlayElement extends LitElement {
   justify-content: space-between;
   padding: 0 var(--gutter) clamp(20px, 3vh, 36px);
   z-index: 5;
-  transition: opacity 400ms ease;
+  transition: opacity var(--motion-base, 350ms) ease;
 }
 .o5D4td.hidden { opacity: 0; pointer-events: none; }
 
@@ -132,10 +133,11 @@ export class AdOverlayElement extends LitElement {
   display: inline-flex; align-items: center; justify-content: center;
   transition: transform 150ms ease, background-color 150ms ease;
 }
-.circle-btn[data-focused="true"] { background: #f1f1f1 !important; color: #0f0f0f !important; transform: scale(1.08); outline: 3px solid #fff; }
+/* Igual que el player: relleno claro, sin borde ni escala. */
+.circle-btn[data-focused="true"] { background: #f1f1f1 !important; color: #0f0f0f !important; }
 .ytlr-skip-ad-timer { padding: clamp(8px, 0.7vw, 10px) clamp(16px, 1.2vw, 20px); border-radius: 9999px; background: rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.18); color: #fff; font-size: 0.9375rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .ytlr-skip-button { padding: clamp(8px, 0.7vw, 10px) clamp(18px, 1.5vw, 24px); border-radius: 9999px; background: rgba(255,255,255,0.18); color: #fff; border: none; font-size: 0.9375rem; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
-.ytlr-skip-button[data-focused="true"] { background: #f1f1f1 !important; color: #0f0f0f !important; transform: scale(1.04); outline: 3px solid #fff; }
+.ytlr-skip-button[data-focused="true"] { background: #f1f1f1 !important; color: #0f0f0f !important; }
 .skip-icon { width: clamp(16px, 1.2vw, 18px); height: clamp(16px, 1.2vw, 18px); }
 
 /* ── PANEL LATERAL - FIX ANTI-SOLAPAMIENTO ── */
@@ -143,7 +145,8 @@ export class AdOverlayElement extends LitElement {
   position: absolute;
   right: var(--gutter);
   top: 50%;
-  transform: translateY(-50%) translateX(32px);
+  /* Igual que el settings panel: entra deslizando desde la derecha. */
+  transform: translateY(-50%) translateX(120%);
   width: var(--panel-w);
   display: flex;
   flex-direction: column;
@@ -152,7 +155,8 @@ export class AdOverlayElement extends LitElement {
   pointer-events: none;
   z-index: 10;
   max-height: calc(100vh - var(--gutter) * 2);
-  transition: opacity 450ms cubic-bezier(0.16, 1, 0.3, 1), transform 450ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1)),
+              transform var(--motion-base, 350ms) var(--ease-out-expo, cubic-bezier(0.16, 1, 0.3, 1));
 }
 .companion-side-panel.visible {
   opacity: 1;
@@ -160,15 +164,22 @@ export class AdOverlayElement extends LitElement {
   transform: translateY(-50%) translateX(0);
 }
 
+/* Tarjeta oscura, coherente con el resto del TV UI. El QR va en un
+   recuadro claro pequeño para que los lectores sigan reconociéndolo. */
 .qr-card-container {
-  background: #fff; border-radius: clamp(12px, 1vw, 16px);
+  background: var(--color-surface, #1c1c1e);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: clamp(12px, 1vw, 16px);
   padding: clamp(12px, 1vw, 16px);
-  box-shadow: 0 16px 40px rgba(0,0,0,0.85);
+  color: #fff;
   display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%;
 }
-.qr-svg-wrapper { display: flex; align-items: center; justify-content: center; width: 100%; }
+.qr-svg-wrapper {
+  display: flex; align-items: center; justify-content: center; width: 100%;
+  background: #fff; padding: 8px; border-radius: 8px;
+}
 .qr-svg-wrapper svg { width: clamp(120px, 11vw, 160px) !important; height: clamp(120px, 11vw, 160px) !important; }
-.qr-hint-row { display: flex; align-items: center; gap: 8px; color: #202020; font-size: 0.8125rem; font-weight: 600; text-align: center; }
+.qr-hint-row { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,0.85); font-size: 0.8125rem; font-weight: 600; text-align: center; }
 
 .ad-spinner { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20; pointer-events: none; }
 .ad-spinner-dot { width: clamp(32px, 2.8vw, 44px); height: clamp(32px, 2.8vw, 44px); border: 3px solid rgba(255,255,255,0.25); border-top-color: #fabb05; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -178,6 +189,15 @@ export class AdOverlayElement extends LitElement {
 @media (max-width: 1366px) {
   :host { --panel-w: clamp(280px, 25vw, 340px); --gap: 24px; }
 }
+
+/* LITE / reduced motion: sin animaciones de entrada del mini player. */
+@media (prefers-reduced-motion: reduce) {
+  .video-stage, .companion-side-panel, .shrunk-ambient-bg, .o5D4td { transition: none; }
+}
+:host-context(body.app-quality-lite) .video-stage,
+:host-context(body.app-quality-lite) .companion-side-panel,
+:host-context(body.app-quality-lite) .shrunk-ambient-bg,
+:host-context(body.app-quality-lite) .o5D4td { transition: none; }
   `;
 
   protected createRenderRoot(): Element | ShadowRoot {
@@ -587,7 +607,7 @@ export class AdOverlayElement extends LitElement {
           </div>
         </div>
 
-        <!-- Tarjeta QR Blanca para Móvil (si hay clickThroughUrl) -->
+        <!-- Tarjeta QR para móvil (si hay clickThroughUrl) -->
         ${this._qrData ? html`
           <div class="qr-card-container" @click=${() => { if (this._ad) trackClick(this._ad); }}>
             <div class="qr-svg-wrapper">

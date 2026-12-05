@@ -145,6 +145,9 @@
   let _bufferTotalMs = 0;
   let _lastBufferStart = 0;
   let _playIntentTracked = false;
+  let _streamEndSent = false;
+  let _sessionCloseEmitted = true;
+  let _analyticsContentId = '';
   let hideTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const tokens = $derived($svelteAuthStore.tokens);
@@ -303,6 +306,7 @@
       }
     }, intervalMs);
     streamPingToken = sessionId;
+    _streamEndSent = false;
   }
 
   function focusPlaybackControl() {
@@ -372,26 +376,30 @@
   });
 
   // OPTIMIZACIÓN 2: Limpieza de slot y analytics al salir (keepalive fetch autenticado)
-  $effect(() => {
-    const handlePageHide = () => {
-      const sessionId = streamPingToken || getStoredSessionToken();
-      const accessToken = useAuthStore.getState().tokens?.accessToken;
+  function closePlaybackSession(): void {
+    // pagehide y el cleanup de Svelte pueden ocurrir juntos; no duplicar eventos.
+    const sessionId = streamPingToken || getStoredSessionToken();
+    const accessToken = useAuthStore.getState().tokens?.accessToken;
+    if (sessionId && accessToken && !_streamEndSent) {
+      _streamEndSent = true;
+      sendStreamEndBeacon(accessToken, sessionId);
+    }
 
-      // 1. Liberar slot de transmisión de forma asíncrona (con Authorization + CLIENT_ENDPOINT)
-      if (sessionId && accessToken) {
-        sendStreamEndBeacon(accessToken, sessionId);
+    if (_playbackStarted && !_sessionCloseEmitted) {
+      _sessionCloseEmitted = true;
+      const sessionContentId = _analyticsContentId || contentId;
+      const video = videoEl;
+
+      // Enviar métricas de salida de forma asíncrona.
+      if (video && video.duration && Number.isFinite(video.duration)) {
+        const watchedPct = (video.currentTime / video.duration) * 100;
+        trackPlaybackExit(sessionContentId, video.currentTime, video.duration, watchedPct, 'navigation');
       }
 
-      // 2. Enviar métricas de salida de forma asíncrona
-      if (videoEl && videoEl.duration && _playbackStarted) {
-        const watchedPct = (videoEl.currentTime / videoEl.duration) * 100;
-        trackPlaybackExit(contentId, videoEl.currentTime, videoEl.duration, watchedPct, 'pagehide');
-      }
-
-      // 3. Enviar session summary (Package 6: Telemetría)
+      // Enviar session summary (Package 6: Telemetría), una sola vez.
       const summary = engine.getSessionSummary?.();
-      if (summary && _playbackStarted) {
-        trackPlaybackSessionSummary(contentId, {
+      if (summary) {
+        trackPlaybackSessionSummary(sessionContentId, {
           total_stalls: summary.totalStalls,
           total_resyncs: summary.totalResyncs,
           total_quality_changes: summary.totalQualityChanges,
@@ -408,15 +416,17 @@
           early_stall_retries: summary.earlyStallRetries,
         });
       }
-      
-      stopStreamPing();
-      if (promoDismissTimer) { clearTimeout(promoDismissTimer); promoDismissTimer = null; }
-    };
-    
-    window.addEventListener("pagehide", handlePageHide);
+    }
+
+    stopStreamPing();
+    if (promoDismissTimer) { clearTimeout(promoDismissTimer); promoDismissTimer = null; }
+  }
+
+  $effect(() => {
+    window.addEventListener("pagehide", closePlaybackSession);
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      handlePageHide(); // Fallback por si pagehide no se dispara en ciertos navegadores de TV
+      window.removeEventListener("pagehide", closePlaybackSession);
+      closePlaybackSession(); // Fallback por si pagehide no se dispara en ciertos navegadores de TV
     };
   });
 
@@ -730,6 +740,8 @@
   $effect(() => {
     if (engine.isPlaying && !_playbackStarted) {
       _playbackStarted = true;
+      _sessionCloseEmitted = false;
+      _analyticsContentId = contentId;
       const startupMs = Math.round(performance.now() - _playbackStartTime);
       const contentType = (watchData?.content?.content_type ?? watchData?.content?.contentType ?? 'movie') as string;
       const prof = engine.getProfile();

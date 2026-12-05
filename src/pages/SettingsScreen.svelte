@@ -110,13 +110,24 @@
     return () => observer.disconnect();
   });
 
-  function handleFactoryReset() {
+  async function resetApp() {
     toastStore.getState().show('Restableciendo la app...', 'info', 3000);
     window.localStorage.clear();
     window.sessionStorage.clear();
+    // Cachés de la PWA (si el navegador las expone).
+    try {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    } catch { /* sin Cache Storage */ }
     setTimeout(() => {
-      window.location.href = '/';
+      // replace en vez de href: no deja una entrada nueva en el historial
+      // para que "atrás" no devuelva a Ajustes después del reset.
+      window.location.replace('/');
     }, 500);
+  }
+
+  function handleFactoryReset() {
+    void resetApp();
   }
 
   async function handleSignOut() {
@@ -732,11 +743,11 @@
           Reiniciar app
         </h2>
         <p class="text-text-secondary text-[1.05rem] leading-relaxed max-w-[clamp(300px,40vw,500px)] mb-[clamp(2rem,4vh,3rem)]">
-          Vuelve a cargar la aplicación y regresa a la pantalla de inicio. Esto puede ayudar a corregir problemas temporales.
+          Borra los datos guardados y las cachés, vuelve a cargar la aplicación y regresa al inicio. Esto puede ayudar a corregir problemas temporales.
         </p>
         <Focusable
           focusKey="settings-reiniciar-btn"
-          onEnterPress={() => { window.location.href = '/'; }}
+          onEnterPress={handleFactoryReset}
           onArrowPress={(direction) => {
             if (direction === 'up' || direction === 'left') {
               setFocus('settings-nav-reiniciar');

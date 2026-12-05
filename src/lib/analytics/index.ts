@@ -3,7 +3,7 @@ import { initSession } from './context';
 
 // ── Initialization ───────────────────────────────────────────────────────────
 export function initAnalytics(): void {
-  const id = import.meta.env.VITE_GA_ID;
+  const id = import.meta.env.VITE_GA_ID?.trim();
   if (!id) {
     console.warn('[analytics] VITE_GA_ID not set — analytics disabled');
     return;
@@ -13,12 +13,9 @@ export function initAnalytics(): void {
 }
 
 // ── P0: Activation ───────────────────────────────────────────────────────────
-// NOTA: 'session_start' y 'first_visit' son nombres reservados de GA4 y el
-// Measurement Protocol los rechaza (NAME_RESERVED). La sesión la deriva GA
-// automáticamente del primer evento válido, así que aquí solo mandamos
-// page_view + app_launch.
+// NOTA: 'session_start' y 'first_visit' son nombres reservados de GA4.
+// La sesión la deriva GA automáticamente; aquí solo enviamos app_launch.
 export function trackAppLaunch(): void {
-  enqueue({ event: 'page_view' });
   enqueue({
     event: 'app_launch',
     params: {
@@ -355,14 +352,6 @@ export function trackContinueWatchingSelect(
 let _previousScreen = '';
 
 export function trackScreenView(screenName: string): void {
-  enqueue({
-    event: 'page_view',
-    params: {
-      page_title: screenName,
-      screen_name: screenName,
-      previous_screen: _previousScreen || undefined,
-    },
-  });
   enqueue({
     event: 'screen_view',
     params: {

@@ -6,6 +6,10 @@ getIpInfo().catch(() => { });
 
 const PREROLL_TAGS = [
   {
+    url: 'https://rejijusuduwupo.com/do2/0e55122592c9413e86abd1453e1bfb24/vast?',
+    label: 'trafficstars',
+  },
+  {
     url: 'https://16793.rtb.adp3.net/pre-roll-rp?pubid=1023743&siteid=408378&ip=[IP]&ua=[USER_AGENT]',
     label: 'adp3-rtb',
   },
@@ -21,10 +25,10 @@ const PREROLL_TAGS = [
     url: 'https://s.magsrv.com/v1/vast.php?idz=6045842',
     label: 'exoclick',
   },
-  {
+  /* {
     url: 'https://s.magsrv.com/v1/vast.php?idzone=6045844',
     label: 'exoclick-vertical',
-  },
+  }, */
   {
     url: 'https://pubads.g.doubleclick.net/gampad/live/ads?iu=/22530741549/CTV_VAST_ADS&description_url=[DESCRIPTION_URL]&tfcd=0&npa=0&sz=400x300%7C640x480&gdfp_req=1&unviewed_position_start=1&output=vast&env=vp&impl=s&correlator=[CACHEBUSTER]',
     label: 'google-ad-manager',
