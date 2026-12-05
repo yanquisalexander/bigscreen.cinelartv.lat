@@ -1,5 +1,6 @@
 import type { VastAd, VastMediaFile } from '@/types/vast';
 import { getCachedIp } from '@/services/ip-info';
+import { getRuntimeConfig } from '@/runtime';
 
 const MAX_WRAPPER_DEPTH = 5;
 const MAX_RETRIES = 2;
@@ -134,13 +135,54 @@ function parseIconUrl(scope: Element): string | undefined {
   return undefined;
 }
 
+/** Muchos servidores (p. ej. AdColony/Rejiju) envían el logo como Companion
+    en vez de como Icon IAB. Sin esto el avatar cae a la letra inicial. */
+function parseCompanionIcon(scope: Element): string | undefined {
+  const companions = scope.getElementsByTagName('Companion');
+  for (let i = 0; i < companions.length; i++) {
+    const res = companions[i].getElementsByTagName('StaticResource')[0];
+    const url = res?.textContent?.trim();
+    if (!url) continue;
+    const creativeType = (res?.getAttribute('creativeType') || '').toLowerCase();
+    if (!creativeType.startsWith('image/') && !/\.(png|jpe?g|gif|webp|svg)(\?|$)/i.test(url)) continue;
+    return url;
+  }
+  return undefined;
+}
+
+function parseCompanionClickThrough(scope: Element): string | undefined {
+  const nodes = scope.getElementsByTagName('CompanionClickThrough');
+  return nodes[0]?.textContent?.trim() || undefined;
+}
+
+/** AdParameters suele traer <CompanionBannerData> con el copy real del anuncio
+    (Headline / CTABrandname). Se lee de forma tolerante: con/sin xmlEncoded. */
+function parseAdParameters(scope: Element): { headline?: string; ctaText?: string } {
+  const raw = scope.getElementsByTagName('AdParameters')[0]?.textContent?.trim();
+  if (!raw) return {};
+  try {
+    // La declaración XML dentro de CDATA no puede llevar texto delante.
+    const clean = raw.replace(/^\s*<\?xml[^>]*\?>\s*/i, '');
+    const doc = new DOMParser().parseFromString(`<adparams>${clean}</adparams>`, 'text/xml');
+    if (doc.querySelector('parsererror')) return {};
+    return {
+      headline: doc.getElementsByTagName('Headline')[0]?.textContent?.trim() || undefined,
+      ctaText: doc.getElementsByTagName('CTABrandname')[0]?.textContent?.trim() || undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
 function parseMediaFiles(linearEl: Element): VastMediaFile[] {
   const files: VastMediaFile[] = [];
   const nodes = linearEl.getElementsByTagName('MediaFile');
   for (let i = 0; i < nodes.length; i++) {
     const mf = nodes[i];
     const type = getAttr(mf, 'type').toLowerCase();
-    if (!type.startsWith('video/')) continue; // ignora VPAID no-video
+    // Progressive (mp4/webm) y HLS nativo. Se descarta VPAID/no-video.
+    const isVideo = type.startsWith('video/') || type === 'application/vnd.apple.mpegurl';
+    if (!isVideo) continue;
     const url = mf.textContent?.trim();
     if (!url) continue;
     files.push({
@@ -149,6 +191,10 @@ function parseMediaFiles(linearEl: Element): VastMediaFile[] {
       width: parseInt(getAttr(mf, 'width') || '0', 10) || 0,
       height: parseInt(getAttr(mf, 'height') || '0', 10) || 0,
       bitrate: parseInt(getAttr(mf, 'bitrate') || '0', 10) || 0,
+      minBitrate: parseInt(getAttr(mf, 'minBitrate') || '0', 10) || 0,
+      maxBitrate: parseInt(getAttr(mf, 'maxBitrate') || '0', 10) || 0,
+      codec: getAttr(mf, 'codec') || undefined,
+      delivery: getAttr(mf, 'delivery') || undefined,
     });
   }
   return files;
@@ -166,20 +212,102 @@ function parseTrackingEvents(scope: Element): { event: string; url: string }[] {
   return events;
 }
 
-function pickBestMediaFile(files: VastMediaFile[], playerW = 1280, playerH = 720): VastMediaFile | null {
-  if (!files.length) return null;
-  // Filtrar videos compatibles con CTV (MP4 y WebM)
-  const compatible = files.filter(f => f.type.includes('mp4') || f.type.includes('webm'));
-  const candidates = compatible.length > 0 ? compatible : files;
+// ─── Selección inteligente de media ──────────────────────────────────────────
+const HLS_MIME = 'application/vnd.apple.mpegurl';
 
-  // Ordena por cercanía al tamaño deseado, prefiriendo calidad balanceada sin sobrepasar decodificación de TV
-  const sorted = [...candidates].sort((a, b) => {
-    const aDiff = Math.abs(a.width - playerW) + Math.abs(a.height - playerH);
-    const bDiff = Math.abs(b.width - playerW) + Math.abs(b.height - playerH);
-    if (aDiff !== bDiff) return aDiff - bDiff;
-    return (b.bitrate || 0) - (a.bitrate || 0);
-  });
-  return sorted[0] ?? files[0];
+/** Extensiones de codec aceptadas por canPlayType() a partir del `codec` del VAST. */
+function codecProbes(codec?: string): string[] {
+  if (!codec) return [];
+  const c = codec.toLowerCase();
+  if (/^(avc1|avc|h264)$/.test(c)) return ['avc1.42E01E', 'avc1.4D401E', 'avc1.64001F', 'avc1'];
+  if (/^(hevc|hvc1|hev1)$/.test(c)) return ['hvc1.1.6.L93.B0', 'hev1.1.6.L93.B0'];
+  if (c === 'vp9') return ['vp09.00.10.08'];
+  if (c === 'vp8') return ['vp8'];
+  if (c === 'av01') return ['av01.0.04M.08'];
+  return [codec];
+}
+
+/** Los servidores de ads a veces etiquetan como HLS una URL plantilla .mp4.
+    Sólo una lista m3u8 real puede pasarle al <video> nativo. */
+function looksLikeRealHls(url: string): boolean {
+  return /\.m3u8(\?|$)|format=m3u8|[?&][^=]*=m3u8/i.test(url);
+}
+
+function isPlayable(file: VastMediaFile, video?: HTMLVideoElement): boolean {
+  const mime = file.type.toLowerCase();
+  if (!video || typeof video.canPlayType !== 'function') {
+    return mime.startsWith('video/'); // sin elemento: fallback seguro, nunca HLS a ciegas
+  }
+  if (mime === HLS_MIME) {
+    return !!video.canPlayType(mime) && looksLikeRealHls(file.url);
+  }
+  if (!mime.startsWith('video/')) return false;
+  if (video.canPlayType(mime)) return true;
+  return codecProbes(file.codec).some(c => !!video.canPlayType(`${mime}; codecs="${c}"`));
+}
+
+function isConstrainedNetwork(): boolean {
+  try {
+    const nav = safeNav() as (Navigator & { connection?: any; mozConnection?: any }) | undefined;
+    const c = nav?.connection ?? nav?.mozConnection;
+    if (!c) return false;
+    return /2g/.test(String(c.effectiveType ?? '')) ||
+      (typeof c.downlink === 'number' && c.downlink < 1.5);
+  } catch {
+    return false;
+  }
+}
+
+/** Objetivo en píxeles físicos: tamaño real del player, DPR limitado a 2
+    y escala según el tier de calidad del dispositivo (LITE decodea menos). */
+function targetResolution(video?: HTMLVideoElement, playerW?: number, playerH?: number) {
+  const win = safeWin();
+  const cssW = playerW || video?.clientWidth || win?.innerWidth || 1280;
+  const cssH = playerH || video?.clientHeight || win?.innerHeight || 720;
+  const dpr = Math.min(win?.devicePixelRatio || 1, 2);
+  let scale = 0.9;
+  try {
+    const q = getRuntimeConfig().appQuality;
+    if (q === 'LITE') scale = 0.7;
+    else if (q === 'FULL_ANIMATION') scale = 1;
+  } catch { /* runtime no inicializado */ }
+  return {
+    width: Math.max(1, Math.round(cssW * dpr * scale)),
+    height: Math.max(1, Math.round(cssH * dpr * scale)),
+  };
+}
+
+/** En LITE el decoder de la TV es el cuello de botella: ~430x360 es el
+    techo razonable para un anuncio. En STANDARD/FULL no hay límite. */
+function decodeCapPixels(): number {
+  try {
+    return getRuntimeConfig().appQuality === 'LITE' ? 430 * 360 : Number.POSITIVE_INFINITY;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/** Penaliza upscale (borroso), sobre-decode (innecesario) y distinta proporción. */
+function fitScore(
+  file: VastMediaFile,
+  target: { width: number; height: number },
+  constrained: boolean,
+  decodeCap: number,
+): number {
+  const w = file.width || 0;
+  const h = file.height || 0;
+  if (!w || !h) return 1000;
+  const fill = Math.min(w / target.width, h / target.height);
+  const upscale = fill < 1 ? (1 - fill) * 1200 : 0;
+  const oversize = fill > 1.12 ? (fill - 1.12) * 250 : 0;
+  const aspect = Math.abs(w / h - target.width / target.height) * 100;
+  // Coste de decode: en LITE castiga rendimientos por encima del techo.
+  const decodeCost = decodeCap === Number.POSITIVE_INFINITY ? 0 : Math.max(0, (w * h) / decodeCap - 1) * 300;
+  const bandwidth = constrained
+    ? (file.bitrate || 0) * 1.5
+    : -(file.bitrate || 0) * 0.05; // a igual encaje, el más nítido
+  const adaptive = file.delivery === 'streaming' ? -25 : 0;
+  return upscale + oversize + aspect + decodeCost + bandwidth + adaptive;
 }
 
 function parseVastXml(xmlText: string): { ads: VastAdInternal[]; topErrorUrls: string[] } {
@@ -205,11 +333,12 @@ function parseVastXml(xmlText: string): { ads: VastAdInternal[]; topErrorUrls: s
     const perAdErrors = getAllTexts(adNode, 'Error');
 
     if (inline) {
+      const adParams = parseAdParameters(inline);
       const system = getFirstText(inline, 'AdSystem');
       const title = getFirstText(inline, 'AdTitle');
       const advertiser = getFirstText(inline, 'Advertiser');
-      const description = getFirstText(inline, 'Description');
-      const iconUrl = parseIconUrl(inline);
+      const description = getFirstText(inline, 'Description') || adParams.headline;
+      const iconUrl = parseIconUrl(inline) || parseCompanionIcon(inline);
       const impressionUrls = Array.from(inline.getElementsByTagName('Impression'))
         .map(n => n.textContent?.trim())
         .filter((v): v is string => Boolean(v));
@@ -237,7 +366,8 @@ function parseVastXml(xmlText: string): { ads: VastAdInternal[]; topErrorUrls: s
           const ct =
             getFirstText(linear, 'ClickThrough') ||
             getFirstText(linear, 'VideoClickThrough') ||
-            getFirstText(linear, 'ClickThroughUrl');
+            getFirstText(linear, 'ClickThroughUrl') ||
+            parseCompanionClickThrough(inline);
           if (ct) clickThroughUrl = ct;
           clickTrackingUrls = getAllTexts(linear, 'ClickTracking');
         }
@@ -250,6 +380,8 @@ function parseVastXml(xmlText: string): { ads: VastAdInternal[]; topErrorUrls: s
         title,
         advertiser,
         description,
+        headline: adParams.headline,
+        ctaText: adParams.ctaText,
         iconUrl,
         impressionUrls,
         clickThroughUrl,
@@ -267,18 +399,22 @@ function parseVastXml(xmlText: string): { ads: VastAdInternal[]; topErrorUrls: s
       const wrapperImpressions = getAllTexts(wrapper, 'Impression');
       const wrapperTracking = parseTrackingEvents(wrapper);
       const wrapperClickTracking = getAllTexts(wrapper, 'ClickTracking');
+      const wrapperParams = parseAdParameters(wrapper);
       const advertiser = getFirstText(wrapper, 'Advertiser');
-      const description = getFirstText(wrapper, 'Description');
-      const iconUrl = parseIconUrl(wrapper);
+      const description = getFirstText(wrapper, 'Description') || wrapperParams.headline;
+      const iconUrl = parseIconUrl(wrapper) || parseCompanionIcon(wrapper);
 
       ads.push({
         id,
         system: getFirstText(wrapper, 'AdSystem'),
-        title: '',
+        title: getFirstText(wrapper, 'AdTitle'),
         advertiser,
         description,
+        headline: wrapperParams.headline,
+        ctaText: wrapperParams.ctaText,
         iconUrl,
         impressionUrls: wrapperImpressions,
+        clickThroughUrl: getFirstText(wrapper, 'ClickThrough') || parseCompanionClickThrough(wrapper) || undefined,
         clickTrackingUrls: wrapperClickTracking,
         mediaFiles: [],
         duration: 0,
@@ -396,6 +532,8 @@ export async function fetchVast(
         if (!innerAd.title && ad.title) innerAd.title = ad.title;
         if (!innerAd.advertiser && ad.advertiser) innerAd.advertiser = ad.advertiser;
         if (!innerAd.description && ad.description) innerAd.description = ad.description;
+        if (!innerAd.headline && ad.headline) innerAd.headline = ad.headline;
+        if (!innerAd.ctaText && ad.ctaText) innerAd.ctaText = ad.ctaText;
         if (!innerAd.iconUrl && ad.iconUrl) innerAd.iconUrl = ad.iconUrl;
         if (innerAd.skipOffset <= 0 && ad.skipOffset > 0) innerAd.skipOffset = ad.skipOffset;
         return innerAd;
@@ -415,10 +553,42 @@ export async function fetchVast(
   return null;
 }
 
-export function selectMediaFile(ad: VastAd, playerWidth?: number, playerHeight?: number): VastMediaFile | null {
-  const w = playerWidth ?? safeWin()?.innerWidth ?? 1280;
-  const h = playerHeight ?? safeWin()?.innerHeight ?? 720;
-  return pickBestMediaFile(ad.mediaFiles, w, h);
+/** Candidatos ordenados de mejor a peor para el dispositivo actual.
+    Se exponen todos para poder reintentar si el primero falla al decodificar. */
+export function selectMediaFiles(
+  ad: VastAd,
+  playerWidth?: number,
+  playerHeight?: number,
+  video?: HTMLVideoElement,
+): VastMediaFile[] {
+  const all = ad?.mediaFiles ?? [];
+  if (!all.length) return [];
+
+  const playable = all.filter(f => f.url && isPlayable(f, video));
+  // Si el WebView reporta soporte raro, no nos quedamos sin anuncio: probamos
+  // los progressive igualmente antes de abortar el break.
+  const candidates = playable.length ? playable : all.filter(f => f.url && f.type.startsWith('video/'));
+  if (!candidates.length) return [];
+
+  const target = targetResolution(video, playerWidth, playerHeight);
+  const constrained = isConstrainedNetwork();
+  const decodeCap = decodeCapPixels();
+  return candidates.sort((a, b) => {
+    const diff = fitScore(a, target, constrained, decodeCap) - fitScore(b, target, constrained, decodeCap);
+    if (Math.abs(diff) > 0.5) return diff;
+    return constrained
+      ? (a.bitrate || 0) - (b.bitrate || 0)
+      : (b.bitrate || 0) - (a.bitrate || 0);
+  });
+}
+
+export function selectMediaFile(
+  ad: VastAd,
+  playerWidth?: number,
+  playerHeight?: number,
+  video?: HTMLVideoElement,
+): VastMediaFile | null {
+  return selectMediaFiles(ad, playerWidth, playerHeight, video)[0] ?? null;
 }
 
 export function trackImpression(ad: VastAd): void {

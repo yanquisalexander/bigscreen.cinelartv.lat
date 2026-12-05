@@ -2,11 +2,11 @@ import { LitElement, html, css, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { SpatialNavigation } from '@noriginmedia/norigin-spatial-navigation-core';
 import { FocusableRegistrar } from './spatialFocus';
-import { trackImpression, trackEvent, trackError, selectMediaFile, trackClick } from '@/services/player/vast-client';
+import { trackImpression, trackEvent, trackError, selectMediaFiles, trackClick } from '@/services/player/vast-client';
 import { pdbg } from '@/services/player/playerDebug';
 import { generateQrDataModel, type QrDataModel } from '@/utils/qr';
 import { ctvIconSheet } from '@/lib/ctvIcons';
-import type { VastAd } from '@/types/vast';
+import type { VastAd, VastMediaFile } from '@/types/vast';
 
 const FOCUS_KEY_ROOT = 'ad-overlay';
 const PARENT_FOCUS_KEY = 'watch-root';
@@ -121,8 +121,9 @@ export class AdOverlayElement extends LitElement {
 }
 .ad-info-texts { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ad-domain { color: #fff; font-size: 1rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ad-meta-row { display: flex; align-items: center; gap: 8px; color: rgba(255,255,255,0.7); font-size: 0.8125rem; }
-.yt-badge { background: rgba(255,255,255,0.2); color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 0.75rem; font-weight: 600; }
+.ad-meta-row { display: flex; align-items: center; gap: 8px; min-width: 0; color: rgba(255,255,255,0.7); font-size: 0.8125rem; }
+.ad-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-badge { background: rgba(255,255,255,0.2); color: #fff; border-radius: 4px; padding: 2px 6px; font-size: 0.75rem; font-weight: 600; flex-shrink: 0; }
 
 /* ── Actions ── */
 .ytlr-actions-row { display: flex; align-items: center; gap: clamp(10px, 0.8vw, 12px); }
@@ -223,6 +224,8 @@ export class AdOverlayElement extends LitElement {
       this._duration = value.duration || 0;
       this._skipOffset = value.skipOffset > 0 ? value.skipOffset : (this._skipOffsetAttr || 5);
       this._qrData = value.clickThroughUrl ? generateQrDataModel(value.clickThroughUrl) : null;
+      this._candidates = [];
+      this._candidateIndex = 0;
       requestAnimationFrame(() => this.startPlayback());
     } else if (!value) {
       this.teardown();
@@ -247,6 +250,8 @@ export class AdOverlayElement extends LitElement {
   @state() private _qrData: QrDataModel | null = null;
 
   private _videoEl: HTMLVideoElement | null = null;
+  private _candidates: VastMediaFile[] = [];
+  private _candidateIndex = 0;
   private _progressFillEl: HTMLDivElement | null = null;
   private _registrar = new FocusableRegistrar();
   private _keyHandler: ((e: KeyboardEvent) => void) | null = null;
@@ -283,6 +288,8 @@ export class AdOverlayElement extends LitElement {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    this._candidates = [];
+    this._candidateIndex = 0;
     this._registrar.unregisterAll();
     try {
       SpatialNavigation.removeFocusable({ focusKey: FOCUS_KEY_ROOT });
@@ -300,16 +307,15 @@ export class AdOverlayElement extends LitElement {
     this._videoEl = video;
     if (!video || !this._ad) return;
 
-    const mediaFile = selectMediaFile(this._ad);
-    if (!mediaFile) {
+    // Elige según el tamaño REAL del player (no window), DPR, codec soportado
+    // y tier de calidad. Guardamos el ranking para reintentar si falla el 1º.
+    this._candidates = selectMediaFiles(this._ad, video.clientWidth, video.clientHeight, video);
+    this._candidateIndex = 0;
+    if (!this._candidates.length) {
       trackError(this._ad);
-      this.finishAd();
+      this.finishAd(false);
       return;
     }
-
-    pdbg('ad-overlay.startPlayback', { url: mediaFile.url, type: mediaFile.type, dur: this._ad.duration });
-    video.src = mediaFile.url;
-    video.load();
 
     video.onplay = () => this.onAdPlay();
     video.onwaiting = () => { this._buffering = true; };
@@ -318,15 +324,33 @@ export class AdOverlayElement extends LitElement {
     video.onerror = () => this.onAdError();
     video.ontimeupdate = () => this.onTimeUpdate();
 
-    video.play().then(() => {
-      pdbg('ad-overlay.play', 'ok');
-    }).catch((e: any) => {
-      pdbg('ad-overlay.play', 'rejected', e?.message);
-      this._buffering = false;
-    });
+    this.playCandidate(0);
 
     this._syncFocusables();
     this.installKeyHandler();
+  }
+
+  private playCandidate(index: number) {
+    const video = this._videoEl;
+    const file = this._candidates[index];
+    if (!video || !file) return;
+    this._candidateIndex = index;
+    pdbg('ad-overlay.playCandidate', {
+      index,
+      url: file.url,
+      type: file.type,
+      codec: file.codec,
+      width: file.width,
+      height: file.height,
+      bitrate: file.bitrate,
+    });
+    this._buffering = true;
+    video.src = file.url;
+    video.load();
+    video.play().catch((e: any) => {
+      pdbg('ad-overlay.play', 'rejected', e?.message);
+      this._buffering = false;
+    });
   }
 
   private onAdPlay() {
@@ -392,18 +416,24 @@ export class AdOverlayElement extends LitElement {
     this.requestUpdate();
   };
 
-  private finishAd() {
-    pdbg('ad-overlay.finishAd', 'dispatching ad-complete');
-    if (this._ad) trackEvent(this._ad, 'complete');
+  private finishAd(completed = true) {
+    pdbg('ad-overlay.finishAd', `dispatching ad-complete (completed=${completed})`);
+    if (completed && this._ad) trackEvent(this._ad, 'complete');
     this.teardown();
     this.dispatchEvent(new CustomEvent('ad-complete', { bubbles: true, composed: true }));
   }
 
   private onAdError() {
     const code = this._videoEl?.error?.code ?? 'unknown';
-    pdbg('ad-overlay.error', `media error code=${code}`);
+    pdbg('ad-overlay.error', `media error code=${code} en candidato ${this._candidateIndex + 1}/${this._candidates.length}`);
+    // Un CDN puede fallar aunque haya otros rendimientos válidos: probamos
+    // el siguiente antes de dar el break por perdido.
+    if (this._candidateIndex + 1 < this._candidates.length) {
+      this.playCandidate(this._candidateIndex + 1);
+      return;
+    }
     if (this._ad) trackError(this._ad, String(code));
-    this.finishAd();
+    this.finishAd(false);
   }
 
   private installKeyHandler() {
@@ -517,10 +547,18 @@ export class AdOverlayElement extends LitElement {
   render() {
     if (!this._ad) return html``;
 
+    const ad = this._ad;
     const remainingToSkip = Math.max(0, Math.ceil(this._skipOffset - this._currentTime));
-    const domain = this.getDomain(this._ad.clickThroughUrl) || this._ad.advertiser || 'Anuncio';
-    const title = this._ad.title || this._ad.description || 'Más información';
-    const avatarLetter = (domain[0] || 'A').toUpperCase();
+    // AdTitle manda en el título; Description/Headline/CTA van en la línea de
+    // detalle. Si el VAST no trae nada legible, cae al dominio del clickthrough.
+    const title = ad.title || ad.headline || ad.advertiser || 'Más información';
+    const description =
+      ad.description ||
+      (ad.headline && ad.headline !== title ? ad.headline : '') ||
+      ad.ctaText ||
+      this.getDomain(ad.clickThroughUrl) ||
+      'Patrocinado';
+    const avatarLetter = (ad.advertiser || title)[0]?.toUpperCase() || 'A';
 
     return html`
       <!-- Ambient Backdrop cuando el video está encogido (sin blur) -->
@@ -549,11 +587,11 @@ export class AdOverlayElement extends LitElement {
             ${!this._ad.iconUrl ? avatarLetter : ''}
           </div>
           <div class="ad-info-texts">
-            <div class="ad-domain">${domain}</div>
+            <div class="ad-domain">${title}</div>
             <div class="ad-meta-row">
               <span class="yt-badge">Patrocinado</span>
               <span class="dot-separator">•</span>
-              <span class="ad-title">${title}</span>
+              <span class="ad-title">${description}</span>
             </div>
           </div>
         </div>
@@ -598,11 +636,11 @@ export class AdOverlayElement extends LitElement {
             ${!this._ad.iconUrl ? avatarLetter : ''}
           </div>
           <div class="ad-info-texts">
-            <div class="ad-domain">${domain}</div>
+            <div class="ad-domain">${title}</div>
             <div class="ad-meta-row">
               <span class="yt-badge">Patrocinado</span>
               <span class="dot-separator">•</span>
-              <span class="ad-title">${title}</span>
+              <span class="ad-title">${description}</span>
             </div>
           </div>
         </div>
