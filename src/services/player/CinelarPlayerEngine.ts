@@ -1181,13 +1181,21 @@ export class CinelarPlayerEngine {
           const error = event?.detail;
           pdbg('engine.shaka-error', `code=${error?.code}`, error?.message);
 
-          // Attempt surgical MSE recovery for recoverable errors
-          if (error && error.severity === 1) {
+          // Recoverable Shaka events are diagnostic/retry signals, not a
+          // playback failure. Only surface them if Shaka escalates to CRITICAL.
+          if (error?.severity === 1) {
             const recovered = this.attemptMseRecovery(error);
             if (recovered) {
               this.emit('recovery', { type: 'mse_surgical', success: true, code: error.code });
-              return; // Don't propagate to user — recovery succeeded
+            } else {
+              pdbg('engine.shaka-error', `recoverable error ignored (code=${error?.code})`);
             }
+            return;
+          }
+
+          if (error?.severity !== 2) {
+            pdbg('engine.shaka-error', `non-critical/unknown severity ignored (${error?.severity})`);
+            return;
           }
 
           this.emit('error', error);

@@ -227,18 +227,27 @@
     return { episodes: allEpisodes, currentId: episodeId, contentId };
   });
 
-  function classifyPlayerError(err: any): 'DRM' | 'MANIFEST' | 'MEDIA' | 'NETWORK' | 'PLAYER' | 'UNKNOWN' {
-    // Códigos Shaka: 1xxx red, 2xxx texto, 3xxx media/códec,
-    // 4xxx manifiesto, 5xxx DRM. Las palabras clave son solo fallback
-    // para errores propios que no traen código Shaka.
+  function classifyPlayerError(err: any): 'DRM' | 'MANIFEST' | 'MEDIA' | 'NETWORK' | 'STREAMING' | 'PLAYER' | 'UNKNOWN' {
+    // Prefer Shaka's category (1=network, 2=text, 3=media, 4=manifest,
+    // 5=streaming, 6=DRM, 7=player). The 1xxx–9xxx code ranges are fallback.
+    const category = Number(err?.category ?? 0);
     const code = Number(err?.code ?? err?.status ?? 0);
     const msg = String(err?.message ?? err?.name ?? '').toLowerCase();
 
+    if (category === 1) return 'NETWORK';
+    if (category === 2 || category === 7 || category >= 8) return 'PLAYER';
+    if (category === 3) return 'MEDIA';
+    if (category === 4) return 'MANIFEST';
+    if (category === 5) return 'STREAMING';
+    if (category === 6) return 'DRM';
+
     if (code >= 1000 && code < 2000) return 'NETWORK';
-    if (code >= 2000 && code < 3000) return 'PLAYER'; // subtítulos/texto
+    if (code >= 2000 && code < 3000) return 'PLAYER';
     if (code >= 3000 && code < 4000) return 'MEDIA';
     if (code >= 4000 && code < 5000) return 'MANIFEST';
-    if (code >= 5000 && code < 6000) return 'DRM';
+    if (code >= 5000 && code < 6000) return 'STREAMING';
+    if (code >= 6000 && code < 7000) return 'DRM';
+    if (code >= 7000 && code < 10000) return 'PLAYER';
 
     if (/codec|unsupported|not supported|decode|media source|sourcebuffer/.test(msg)) return 'MEDIA';
     if (/drm|license|encrypted|key system|cdm/.test(msg)) return 'DRM';
@@ -266,6 +275,12 @@
       return {
         title: 'Este contenido está protegido',
         description: 'Tu dispositivo no puede abrirlo ahora. Asegúrate de tener la app actualizada y vuelve a intentarlo.',
+      };
+    }
+    if (kind === 'STREAMING') {
+      return {
+        title: 'La reproducción se interrumpió',
+        description: 'Hubo un problema al procesar el flujo de video. Vuelve a intentarlo en unos momentos.',
       };
     }
     if (kind === 'NETWORK') {
