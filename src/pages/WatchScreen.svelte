@@ -776,6 +776,33 @@
     }
   });
 
+  // Attention signals (pause / resume / seek) for playback analytics
+  $effect(() => {
+    const video = videoEl;
+    if (!video || !contentId) return;
+
+    let seekFrom = video.currentTime;
+
+    const handlePause = () => trackPlaybackPause(contentId, video.currentTime);
+    const handlePlay = () => {
+      if (_playbackStarted) trackPlaybackResume(contentId, video.currentTime);
+    };
+    const handleSeeking = () => { seekFrom = video.currentTime; };
+    const handleSeeked = () => trackPlaybackSeek(contentId, seekFrom, video.currentTime);
+
+    video.addEventListener('pause', handlePause);
+    video.addEventListener('play', handlePlay);
+    video.addEventListener('seeking', handleSeeking);
+    video.addEventListener('seeked', handleSeeked);
+
+    return () => {
+      video.removeEventListener('pause', handlePause);
+      video.removeEventListener('play', handlePlay);
+      video.removeEventListener('seeking', handleSeeking);
+      video.removeEventListener('seeked', handleSeeked);
+    };
+  });
+
   // Buffer tracking — uses reactive engine.isBuffering instead of raw engine event
   $effect(() => {
     if (engine.isBuffering) {

@@ -1,4 +1,5 @@
 import { buildContext } from './context';
+import { enqueuePersonalization, flushPersonalization } from './personalization';
 import type { AnalyticsEvent } from './types';
 
 // ── GA4 via gtag.js (free, hosted by Google; no Measurement Protocol secret) ──
@@ -54,6 +55,9 @@ export function initProvider(measurementId: string): void {
 }
 
 export function enqueue(event: AnalyticsEvent): void {
+  // Personalization runs independently of GA4 configuration.
+  enqueuePersonalization(event);
+
   if (!_enabled || !_measurementId || RESERVED_EVENT_NAMES.has(event.event)) return;
   if (typeof window === 'undefined' || !window.gtag) return;
 
@@ -71,9 +75,11 @@ export function enqueue(event: AnalyticsEvent): void {
   );
 }
 
-// gtag.js owns transport, batching and unload flushing.
-// Kept as a no-op for backwards compatibility with flushAnalytics().
-export function flushProvider(): void {}
+// gtag.js owns transport, batching and unload flushing for GA4.
+// Our own provider still needs an explicit flush.
+export function flushProvider(): void {
+  flushPersonalization();
+}
 
 export function isProviderEnabled(): boolean {
   return _enabled;

@@ -1,8 +1,11 @@
 import { initProvider, enqueue, flushProvider } from './provider';
 import { initSession } from './context';
+import { initPersonalization } from './personalization';
 
 // ── Initialization ───────────────────────────────────────────────────────────
 export function initAnalytics(): void {
+  initPersonalization();
+
   const id = import.meta.env.VITE_GA_ID?.trim();
   if (!id) {
     console.warn('[analytics] VITE_GA_ID not set — analytics disabled');
