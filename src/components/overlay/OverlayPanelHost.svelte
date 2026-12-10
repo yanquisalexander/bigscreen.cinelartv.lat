@@ -4,7 +4,7 @@
   import FocusContainer from '@/components/tv/FocusContainer.svelte';
   import Focusable from '@/components/tv/Focusable.svelte';
   import { isBackKey } from '@/utils/helpers';
-  import { setFocus, getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation-core';
+  import { setFocus, getCurrentFocusKey, doesFocusableExist } from '@noriginmedia/norigin-spatial-navigation-core';
   import {
     Info,
     Settings,
@@ -57,7 +57,10 @@
    * focusable, así que enfocarlos haría un setFocus fallido).
    */
   function firstFocusableItem(p: PanelConfig): PanelItem | null {
-    return p.items.find((i) => !i.readOnly) ?? (p.items.length > 0 ? p.items[0] : null);
+    // Sin fallback al primer ítem: los readOnly no se registran como
+    // enfocables y un setFocus a su key deja el foco en una key fantasma
+    // (core la acepta como focusKey), rompiendo la navegación del home.
+    return p.items.find((i) => !i.readOnly) ?? null;
   }
 
   /** ¿Está el foco espacial actualmente dentro del panel? (sin querySelector) */
@@ -70,8 +73,9 @@
     const item = firstFocusableItem(p);
     if (!item) return;
     setTimeout(() => {
+      const key = `panel-item-${item.id}`;
       try {
-        setFocus(`panel-item-${item.id}`);
+        if (doesFocusableExist(key)) setFocus(key);
       } catch { /* focusable aún no registrado */ }
     }, 50);
   }
@@ -85,16 +89,32 @@
     const p = $svelteOverlayPanelStore.panel;
     if (!p) return;
 
+    // Guarda de re-entrada: en cada blur del documento se programa un
+    // rAF; sin esto, navegar el home con un panel abierto encadenaba
+    // rAF + setFocus por tecla (y en WebViews de TV eso escala a
+    // thrash/OOM). Como máximo un reclaim pendiente por frame, y solo
+    // si el ítem destino está realmente registrado.
+    let reclaimPending = false;
+    let reclaimRafId = 0;
     const reclaim = (rAF = true) => {
       const item = firstFocusableItem(p);
       if (!item) return;
+      const key = `panel-item-${item.id}`;
       const apply = () => {
+        reclaimPending = false;
+        reclaimRafId = 0;
+        if (panelHasFocus()) return;
         try {
-          setFocus(`panel-item-${item.id}`);
+          if (doesFocusableExist(key)) setFocus(key);
         } catch { /* noop */ }
       };
-      if (rAF) requestAnimationFrame(apply);
-      else apply();
+      if (rAF) {
+        if (reclaimPending) return;
+        reclaimPending = true;
+        reclaimRafId = requestAnimationFrame(apply);
+      } else {
+        apply();
+      }
     };
 
     const onFocusIn = (e: FocusEvent) => {
@@ -128,6 +148,7 @@
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('sn-focus', onSnFocus);
       document.removeEventListener('sn-blur', onSnBlur);
+      if (reclaimRafId) cancelAnimationFrame(reclaimRafId);
     };
   });
 
