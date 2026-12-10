@@ -4,7 +4,7 @@
   import FocusContainer from '@/components/tv/FocusContainer.svelte';
   import Focusable from '@/components/tv/Focusable.svelte';
   import { isBackKey } from '@/utils/helpers';
-  import { setFocus } from '@noriginmedia/norigin-spatial-navigation-core';
+  import { setFocus, getCurrentFocusKey } from '@noriginmedia/norigin-spatial-navigation-core';
   import {
     Info,
     Settings,
@@ -60,9 +60,10 @@
     return p.items.find((i) => !i.readOnly) ?? (p.items.length > 0 ? p.items[0] : null);
   }
 
-  /** ¿Está el foco actualmente dentro del panel? */
+  /** ¿Está el foco espacial actualmente dentro del panel? (sin querySelector) */
   function panelHasFocus(): boolean {
-    return document.querySelector('[data-focus-container="overlay-panel"] [data-focused="true"]') != null;
+    const key = getCurrentFocusKey();
+    return key === 'overlay-panel' || (key != null && key.startsWith('panel-item-'));
   }
 
   function focusFirstPanelItem(p: PanelConfig): void {
@@ -104,15 +105,29 @@
       reclaim();
     };
 
+    // Reemplaza el sondeo por setInterval(400ms) con querySelector: los
+    // eventos sn-focus/sn-blur de spatialNav ahora burbujean al documento.
+    // sn-blur cubre el caso "foco perdido sin nuevo foco": al frame
+    // siguiente ya se sabe si el foco quedó fuera del panel.
+    const onSnFocus = (e: Event) => {
+      const target = e.target as Node | null;
+      if (!target || hostEl?.contains(target)) return;
+      reclaim();
+    };
+    const onSnBlur = () => {
+      requestAnimationFrame(() => {
+        if (!panelHasFocus()) reclaim(false);
+      });
+    };
+
     document.addEventListener('focusin', onFocusIn);
-    // Chequeo periódico por si el foco se perdió sin evento (blur del doc).
-    const interval = window.setInterval(() => {
-      if (!panelHasFocus()) reclaim(false);
-    }, 400);
+    document.addEventListener('sn-focus', onSnFocus);
+    document.addEventListener('sn-blur', onSnBlur);
 
     return () => {
       document.removeEventListener('focusin', onFocusIn);
-      window.clearInterval(interval);
+      document.removeEventListener('sn-focus', onSnFocus);
+      document.removeEventListener('sn-blur', onSnBlur);
     };
   });
 

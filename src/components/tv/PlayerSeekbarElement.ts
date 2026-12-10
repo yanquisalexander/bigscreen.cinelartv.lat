@@ -248,7 +248,7 @@ export class PlayerSeekbarElement extends LitElement {
     let lastDur = 0;
     let lastBufferedPct = -1;
     let lastAriaPct = -1;
-    let nextTickTime = 0;
+    let lastTimeText = '';
 
     const timeLabel = this._el('[data-current-time]');
     const fill = this._el('[data-fill]');
@@ -275,7 +275,11 @@ export class PlayerSeekbarElement extends LitElement {
         this._duration = dur;
       }
 
-      if (timeLabel) timeLabel.textContent = formatTime(ct);
+      const timeText = formatTime(ct);
+      if (timeLabel && timeText !== lastTimeText) {
+        lastTimeText = timeText;
+        timeLabel.textContent = timeText;
+      }
 
       if (Math.abs(pct - lastPct) > 0.5) {
         lastPct = pct;
@@ -303,29 +307,23 @@ export class PlayerSeekbarElement extends LitElement {
       }
     };
 
+    // Antes: un rAF por frame re-agendándose a 60 Hz solo para trabajar a
+    // 4 Hz. Un intervalo de 250 ms hace el mismo trabajo sin el wakeup
+    // constante del compositor.
     const update = () => {
       if (!this.showControls) {
-        this.rafId = 0;
+        this._stopSeekbarLoop();
         return;
       }
-
-      const now = performance.now();
-      if (now < nextTickTime) {
-        this.rafId = requestAnimationFrame(update);
-        return;
-      }
-      nextTickTime = now + TICK_MS;
-
       doSync();
-      this.rafId = requestAnimationFrame(update);
     };
 
     doSync();
-    this.rafId = requestAnimationFrame(update);
+    this.rafId = window.setInterval(update, TICK_MS);
   }
 
   private _stopSeekbarLoop() {
-    if (this.rafId) { cancelAnimationFrame(this.rafId); this.rafId = 0; }
+    if (this.rafId) { window.clearInterval(this.rafId); this.rafId = 0; }
     this._teardownTrackObserver();
   }
 

@@ -148,6 +148,7 @@
   }
 
   let rowHasFocus = false;
+  let focusedCardEl: HTMLElement | null = null;
 
   function syncFocusables() {
     if (!viewportEl) {
@@ -196,6 +197,7 @@
           onFocus: () => {
             // Igual que en las filas normales: el look de foco vive en CSS.
             card.setAttribute('data-focused', 'true');
+            focusedCardEl = card;
             viewportEl?.setAttribute('data-focused-child', 'true');
             const ambientUrl = resolveBackdrop(item.images, item.banner_resized ?? item.banner, clientEndpoint, 'small');
             useAmbientStore.getState().setBackdropUrl(ambientUrl ?? null);
@@ -207,11 +209,11 @@
           },
           onBlur: () => {
             card.setAttribute('data-focused', 'false');
+            if (focusedCardEl === card) focusedCardEl = null;
             setTimeout(() => {
-              if (viewportEl && !viewportEl.querySelector('.top10-card[data-focused="true"]')) {
-                viewportEl.removeAttribute('data-focused-child');
-              }
-              if (viewportEl && !viewportEl.querySelector('.top10-card[data-focused="true"]') && rowHasFocus) {
+              if (focusedCardEl) return;
+              viewportEl?.removeAttribute('data-focused-child');
+              if (rowHasFocus) {
                 rowHasFocus = false;
                 onUpdateHasFocusedChild?.(false);
               }
@@ -225,6 +227,15 @@
       if (!nextKeys.has(key)) registrar.unregister(key);
     }
     renderedKeys = Array.from(nextKeys);
+
+    if (focusedCardEl && !focusedCardEl.isConnected) {
+      focusedCardEl = null;
+      viewportEl.removeAttribute('data-focused-child');
+      if (rowHasFocus) {
+        rowHasFocus = false;
+        onUpdateHasFocusedChild?.(false);
+      }
+    }
   }
 
   const RANKS: Record<number, { color: string; glow: string }> = {

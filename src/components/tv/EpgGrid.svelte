@@ -133,16 +133,19 @@
     }
   }
 
-  function loadGuides(list: LiveTvChannel[]) {
-    const toLoad = list.filter((ch) => !_loaded.has(ch.id));
-    if (!toLoad.length) return;
-    toLoad.forEach((ch) => _loaded.add(ch.id));
+  // Máx. de fetches de guía en vuelo. Antes: 1 request por canal lanzada
+  // en simultáneo (50–100), que saturaba el pool de conexiones del WebView
+  // y retrasaba tanto las propias guías como el resto del tráfico.
+  const GUIDE_CONCURRENCY = 4;
+  let activeGuideFetches = 0;
+  let guideQueue: LiveTvChannel[] = [];
 
-    const startIso = new Date(windowStartMs).toISOString();
-    const endIso = new Date(windowEndMs).toISOString();
-
-    for (const ch of toLoad) {
-      queueGuideUpdate(ch.id, [], 'loading');
+  function pumpGuideQueue() {
+    while (activeGuideFetches < GUIDE_CONCURRENCY && guideQueue.length > 0) {
+      const ch = guideQueue.shift()!;
+      activeGuideFetches++;
+      const startIso = new Date(windowStartMs).toISOString();
+      const endIso = new Date(windowEndMs).toISOString();
       getChannelGuide(ch.id, startIso, endIso, accessToken)
         .then((res) => {
           const precomputed: PrecomputedProgram[] = res.programs.map((p) => ({
@@ -154,8 +157,24 @@
         })
         .catch(() => {
           queueGuideUpdate(ch.id, [], 'error');
+        })
+        .finally(() => {
+          activeGuideFetches--;
+          pumpGuideQueue();
         });
     }
+  }
+
+  function loadGuides(list: LiveTvChannel[]) {
+    const toLoad = list.filter((ch) => !_loaded.has(ch.id));
+    if (!toLoad.length) return;
+    toLoad.forEach((ch) => _loaded.add(ch.id));
+
+    for (const ch of toLoad) {
+      queueGuideUpdate(ch.id, [], 'loading');
+      guideQueue.push(ch);
+    }
+    pumpGuideQueue();
   }
 
   $effect(() => {

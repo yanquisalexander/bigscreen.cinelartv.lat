@@ -5,9 +5,16 @@
 // Shipping the full core-js bundle was ~100KB+ of pure dead weight on TV
 // WebViews and delayed first paint. Only the few genuinely-missing APIs are
 // polyfilled below, each feature-detected so they are no-ops on modern TVs.
-import 'whatwg-fetch';
-import 'abortcontroller-polyfill/dist/abortcontroller-polyfill-only';
-import ResizeObserverPolyfill from 'resize-observer-polyfill';
+// Imports condicionales: compat.ts exige Chrome >= 80, que trae fetch,
+// AbortController y ResizeObserver nativos. Importarlas estáticamente
+// metía ~28 KB en el bundle inicial de TODAS las TVs para no usarlas
+// nunca. Solo se descargan (chunk aparte) donde realmente faltan.
+if (typeof fetch === 'undefined' || typeof window.Response === 'undefined') {
+  void import('whatwg-fetch');
+}
+if (typeof AbortController === 'undefined') {
+  void import('abortcontroller-polyfill/dist/abortcontroller-polyfill-only');
+}
 
 type IdleDeadline = {
   didTimeout: boolean;
@@ -67,7 +74,9 @@ if (!compatWindow.cancelIdleCallback) {
 }
 
 if (!compatWindow.ResizeObserver) {
-  compatWindow.ResizeObserver = ResizeObserverPolyfill as unknown as typeof ResizeObserver;
+  void import('resize-observer-polyfill').then((mod) => {
+    compatWindow.ResizeObserver = mod.default as unknown as typeof ResizeObserver;
+  }).catch(() => { /* degradar en silencio */ });
 }
 
 function detectFlexGap() {

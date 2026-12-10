@@ -104,6 +104,18 @@ export interface PlaybackSessionSummary {
 
 const PERF_STORAGE_KEY = 'cinelar_player_perf';
 
+/**
+ * El perfilado del dispositivo (decodingInfo ×7 + DRM) es idéntico entre
+ * engines de la misma sesión: se cachea la promesa a nivel de módulo y
+ * cada engine recibe un clon con bandwidth/performanceCap refrescados
+ * desde storage. Antes se repetía entero en cada visita a /watch, en el
+ * camino crítico del primer frame.
+ */
+let cachedProfilePromise: Promise<TvPlayerProfile> | null = null;
+
+/** shaka.polyfill.installAll() se instala una sola vez por sesión. */
+let shakaPolyfillsInstalled = false;
+
 export class CinelarPlayerEngine {
   private player: any = null;
   private videoElement: HTMLVideoElement | null = null;
@@ -320,6 +332,39 @@ export class CinelarPlayerEngine {
   }
 
   private async detectTvProfile(): Promise<TvPlayerProfile> {
+    if (!cachedProfilePromise) {
+      cachedProfilePromise = this.detectTvProfileUncached();
+    }
+    const base = await cachedProfilePromise;
+    // Clon por engine: applyPerformanceCap muta profile.performanceCap.
+    const prof: TvPlayerProfile = {
+      ...base,
+      codecs: { ...base.codecs },
+      drm: { ...base.drm },
+    };
+    if (base.performanceCap) prof.performanceCap = { ...base.performanceCap };
+    // bandwidth/performanceCap son volátiles (storage): refrescarlos.
+    const stored = this.getStoredPerformance();
+    if (stored) {
+      if (stored.bandwidth && stored.bandwidth > 1_000_000) {
+        prof.bandwidthEstimate = prof.isTv
+          ? Math.min(stored.bandwidth, 5_000_000)
+          : stored.bandwidth;
+      }
+      if (stored.performanceCapHeight) {
+        prof.performanceCap = {
+          maxHeight: stored.performanceCapHeight,
+          reason: stored.performanceCapReason || 'persisted_cap',
+        };
+      }
+    }
+    return prof;
+  }
+
+  private async detectTvProfileUncached(): Promise<TvPlayerProfile> {
+    // DRM es independiente de los probes de decodificación: lanzarlo ya
+    // para solapar su latencia con los decodingInfo en vez de sumarla.
+    const drmPromise = this.detectDrm();
     const platform = this.detectTvPlatform();
     const stored = this.getStoredPerformance();
     // El host nativo indica el tipo de dispositivo en el UA (CinelarTV/AndroidTV,
@@ -367,15 +412,16 @@ export class CinelarPlayerEngine {
       av1: 'video/mp4; codecs="av01.0.08M.08"',
     };
     const codecs = { ...baseCodecs };
-    for (const key of ['hevc', 'vp9', 'av1'] as const) {
-      if (!baseCodecs[key]) { codecs[key] = false; continue; }
+    // Probes de codecs independientes entre sí: en paralelo, no en serie.
+    await Promise.all((['hevc', 'vp9', 'av1'] as const).map(async (key) => {
+      if (!baseCodecs[key]) { codecs[key] = false; return; }
       const result = await this.probeDecode(
         codecTypes[key], Math.round(16 / 9 * targetHeight), targetHeight, 5_000_000, 30,
       );
       codecs[key] = result.supported && result.efficient;
-    }
+    }));
 
-    const drmInfo = await this.detectDrm();
+    const drmInfo = await drmPromise;
 
     const screenH = typeof screen !== 'undefined' ? Math.max(screen.height, screen.width) : 1080;
     let displayMaxHeight = 720;
@@ -1092,7 +1138,10 @@ export class CinelarPlayerEngine {
     if (!this.videoElement) return;
 
     try {
-      shaka.polyfill.installAll();
+      if (!shakaPolyfillsInstalled) {
+        shaka.polyfill.installAll();
+        shakaPolyfillsInstalled = true;
+      }
       this.player = new shaka.Player();
 
       this.initialization = this.detectTvProfile().then((prof) => {

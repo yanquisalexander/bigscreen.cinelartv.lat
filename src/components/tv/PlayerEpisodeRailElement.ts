@@ -1,5 +1,5 @@
 import { LitElement, html, css } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
 import { SpatialNavigation, getCurrentFocusKey, doesFocusableExist } from '@noriginmedia/norigin-spatial-navigation-core';
 import { FocusableRegistrar } from './spatialFocus';
 import { resolveEpisodeThumbnail } from '@/utils/helpers';
@@ -170,7 +170,10 @@ export class PlayerEpisodeRailElement extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: 'controls-hidden' }) controlsHidden = false;
   @property({ type: String, attribute: 'client-endpoint' }) clientEndpoint = '';
 
-  @state() private _renderedEpisodeKeys: string[] = [];
+  // Bookkeeping interno (no reactivo): era @state y cada sync disparaba
+  // un ciclo de update/render de Lit extra.
+  private _renderedEpisodeKeys: string[] = [];
+  private _renderedEpisodeNodes = new Map<string, HTMLElement>();
 
   private registrar = new FocusableRegistrar();
   private _virtualScrollLeft = 0;
@@ -187,6 +190,8 @@ export class PlayerEpisodeRailElement extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     this.registrar.unregisterAll();
+    this._renderedEpisodeKeys = [];
+    this._renderedEpisodeNodes.clear();
     if (this._virtualResizeObserver) {
       this._virtualResizeObserver.disconnect();
       this._virtualResizeObserver = null;
@@ -364,54 +369,72 @@ export class PlayerEpisodeRailElement extends LitElement {
 
   private _syncFocusables() {
     const episodeCards = this.renderRoot.querySelectorAll('.episode-card');
-    for (const focusKey of this._renderedEpisodeKeys) this.registrar.unregister(focusKey);
-    this._renderedEpisodeKeys = [];
+    const nextKeys = new Set<string>();
+    const nextNodes = new Map<string, HTMLElement>();
+    const shouldRegister = !this.controlsHidden && this.expanded && this.episodes.length > 0;
 
-    episodeCards.forEach((card) => card.setAttribute('data-focused', 'false'));
-
-    if (!this.controlsHidden && this.expanded && this.episodes.length > 0) {
+    if (shouldRegister) {
       episodeCards.forEach((card) => {
         const index = parseInt(card.getAttribute('data-episode-index') || '-1', 10);
         if (index < 0 || index >= this.episodes.length) return;
         const episode = this.episodes[index];
         if (!episode) return;
         const focusKey = `rail-ep-item-${episode.id}`;
+        const node = card as HTMLElement;
+        nextKeys.add(focusKey);
+        nextNodes.set(focusKey, node);
+        // Incremental: si la key ya está registrada con este mismo nodo,
+        // no tocarla. Antes se desregistraban y re-registraban todas las
+        // cards en cada flecha, y removeFocusable disparaba un
+        // setFocusDebounced al padre que peleaba con el setFocus explícito.
+        if (this._renderedEpisodeNodes.get(focusKey) === node) return;
+        if (this._renderedEpisodeNodes.has(focusKey)) this.registrar.unregister(focusKey);
+        if (node.getAttribute('data-focused') !== 'true') node.setAttribute('data-focused', 'false');
+        const episodeId = episode.id;
+        const indexOfEpisode = () => this.episodes.findIndex((e) => String(e.id) === String(episodeId));
         this.registrar.register([{
           focusKey,
-          node: card as HTMLElement,
+          node,
           parentFocusKey: PARENT_FOCUS_KEY,
-          onEnterPress: () => this._selectEpisode(episode.id),
+          onEnterPress: () => this._selectEpisode(episodeId),
           onArrowPress: (direction: string) => {
+            const idx = indexOfEpisode();
             if (direction === 'up') {
               this._dispatch('rail-collapse');
               return false;
             }
             if (direction === 'down') return false;
             if (direction === 'left') {
-              if (index === 0) return false;
-              void this.revealAndFocusEpisode(index - 1);
+              if (idx <= 0) return false;
+              void this.revealAndFocusEpisode(idx - 1);
               return false;
             }
             if (direction === 'right') {
-              if (index === this.episodes.length - 1) return false;
-              void this.revealAndFocusEpisode(index + 1);
+              if (idx < 0 || idx === this.episodes.length - 1) return false;
+              void this.revealAndFocusEpisode(idx + 1);
               return false;
             }
             return true;
           },
           onFocus: () => {
             this._lastFocusedControlKey = focusKey;
-            card.setAttribute('data-focused', 'true');
-            this.scrollToVirtualItem(index);
+            node.setAttribute('data-focused', 'true');
+            const idx = indexOfEpisode();
+            if (idx >= 0) this.scrollToVirtualItem(idx);
           },
           onBlur: () => {
-            card.setAttribute('data-focused', 'false');
+            node.setAttribute('data-focused', 'false');
             requestAnimationFrame(() => this._collapseIfFocusLeaves());
           },
         }]);
-        this._renderedEpisodeKeys.push(focusKey);
       });
     }
+
+    for (const key of this._renderedEpisodeKeys) {
+      if (!nextKeys.has(key)) this.registrar.unregister(key);
+    }
+    this._renderedEpisodeKeys = Array.from(nextKeys);
+    this._renderedEpisodeNodes = nextNodes;
   }
 
   private _collapseIfFocusLeaves() {

@@ -21,7 +21,10 @@ interface PersonalizationEvent {
 }
 
 const ENDPOINT = '/events/batch.json';
-const MAX_QUEUE = 50;
+// 200: el home emite ~200 impresiones al cargar; con 50 salían 4 POSTs
+// simultáneos compitiendo con getExplore(). El flush por timer (5 s) y
+// pagehide/visibilitychange siguen cubriendo el resto.
+const MAX_QUEUE = 200;
 const FLUSH_INTERVAL_MS = 5000;
 
 let queue: PersonalizationEvent[] = [];

@@ -29,18 +29,30 @@ export function generateFocusKey(prefix = 'sn-item'): string {
   return `${prefix}-${++keySeq}`;
 }
 
-/** Marca al contenedor padre para que los hermanos se atenúen por CSS. */
+/**
+ * Marca al contenedor padre para que los hermanos se atenúen por CSS.
+ * Lleva la cuenta de nodos enfocados por padre en un Set: antes cada blur
+ * hacía un querySelector sobre todo el subárbol del contenedor (O(N) por
+ * tecla, p. ej. todo el grid de búsqueda).
+ */
+const focusedNodesByParent = new WeakMap<Element, Set<HTMLElement>>();
+
 function markParentFocus(node: HTMLElement, focused: boolean): void {
   const parent =
     node.parentElement?.closest('[data-focus-container]') ??
     node.parentElement?.closest('[data-focus-key]');
   if (!parent) return;
 
-  if (focused) {
-    parent.setAttribute('data-focused-child', 'true');
-  } else if (!parent.querySelector('[data-focused="true"]')) {
-    parent.removeAttribute('data-focused-child');
+  let set = focusedNodesByParent.get(parent);
+  if (!set) {
+    set = new Set();
+    focusedNodesByParent.set(parent, set);
   }
+  if (focused) set.add(node);
+  else set.delete(node);
+
+  if (set.size > 0) parent.setAttribute('data-focused-child', 'true');
+  else parent.removeAttribute('data-focused-child');
 }
 
 export function spatialNav(node: HTMLElement, initialParams: SpatialNavParams) {
@@ -74,6 +86,10 @@ export function spatialNav(node: HTMLElement, initialParams: SpatialNavParams) {
         return true;
       },
       onArrowRelease: () => {},
+      // `data-focused` lo escribe SOLO esta acción, desde onFocus/onBlur.
+      // Antes también lo escribían onUpdateFocus y el binding de Svelte
+      // (Focusable.svelte): tres escrituras del mismo atributo por
+      // transición de foco, que invalidaban estilo en cada tecla.
       onFocus: (layout, details) => {
         node.setAttribute('data-focused', 'true');
         markParentFocus(node, true);
@@ -81,20 +97,15 @@ export function spatialNav(node: HTMLElement, initialParams: SpatialNavParams) {
           playInteractionSound('focus');
         }
         params.onFocus?.(layout, details);
-        node.dispatchEvent(new CustomEvent('sn-focus', { detail: { layout, details } }));
+        node.dispatchEvent(new CustomEvent('sn-focus', { bubbles: true, detail: { layout, details } }));
       },
       onBlur: (layout, details) => {
         node.removeAttribute('data-focused');
         markParentFocus(node, false);
         params.onBlur?.(layout, details);
-        node.dispatchEvent(new CustomEvent('sn-blur', { detail: { layout, details } }));
+        node.dispatchEvent(new CustomEvent('sn-blur', { bubbles: true, detail: { layout, details } }));
       },
       onUpdateFocus: (focused) => {
-        if (focused) {
-          node.setAttribute('data-focused', 'true');
-        } else {
-          node.removeAttribute('data-focused');
-        }
         params.onUpdateFocus?.(focused);
       },
       onUpdateHasFocusedChild: (hasFocusedChild) => {
@@ -155,18 +166,35 @@ export function spatialNav(node: HTMLElement, initialParams: SpatialNavParams) {
               playInteractionSound('focus');
             }
             newParams.onFocus?.(layout, details);
-            node.dispatchEvent(new CustomEvent('sn-focus', { detail: { layout, details } }));
+            node.dispatchEvent(new CustomEvent('sn-focus', { bubbles: true, detail: { layout, details } }));
           },
           onBlur: (layout, details) => {
             node.removeAttribute('data-focused');
             markParentFocus(node, false);
             newParams.onBlur?.(layout, details);
-            node.dispatchEvent(new CustomEvent('sn-blur', { detail: { layout, details } }));
+            node.dispatchEvent(new CustomEvent('sn-blur', { bubbles: true, detail: { layout, details } }));
+          },
+          // Antes faltaban: tras el primer update() el core perdía estos
+          // callbacks (data-focused-child y el estado de foco de Svelte).
+          onUpdateFocus: (focused) => {
+            newParams.onUpdateFocus?.(focused);
+          },
+          onUpdateHasFocusedChild: (hasFocusedChild) => {
+            if (hasFocusedChild) {
+              node.setAttribute('data-focused-child', 'true');
+            } else {
+              node.removeAttribute('data-focused-child');
+            }
+            newParams.onUpdateHasFocusedChild?.(hasFocusedChild);
           },
         });
       }
     },
     destroy() {
+      // removeFocusable solo invoca onUpdateFocus(false): hay que limpiar
+      // el atributo y la marca del padre o queda foco fantasma en el DOM.
+      node.removeAttribute('data-focused');
+      markParentFocus(node, false);
       SpatialNavigation.removeFocusable({ focusKey: currentFocusKey });
     },
   };

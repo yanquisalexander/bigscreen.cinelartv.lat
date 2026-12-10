@@ -91,12 +91,9 @@
     },
   });
 
-  function handleKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Enter' && onEnterPress) {
-      e.preventDefault();
-      onEnterPress();
-    }
-  }
+  // Enter lo atiende el listener global de norigin vía onEnterPress
+  // (navParams). Había además un onkeydown propio que disparaba la misma
+  // acción por segunda vez en cada Enter.
 </script>
 
 <div
@@ -105,9 +102,7 @@
   {tabIndex}
   {role}
   {style}
-  onkeydown={handleKeyDown}
   data-focus-key={focusKey}
-  data-focused={isFocused ? 'true' : undefined}
   class="tv-no-select {effectiveFocusStyle === 'default' ? 'tv-focus-depth' : effectiveFocusStyle === 'subtle' ? 'tv-focus-subtle' : ''} {className} {isFocused ? focusedClass : ''}"
 >
   {#if children}

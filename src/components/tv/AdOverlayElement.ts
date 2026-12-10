@@ -255,6 +255,7 @@ export class AdOverlayElement extends LitElement {
   private _progressFillEl: HTMLDivElement | null = null;
   private _registrar = new FocusableRegistrar();
   private _keyHandler: ((e: KeyboardEvent) => void) | null = null;
+  private _focusRootRegistered = false;
   private _quartiles = { q1: false, q2: false, q3: false };
   private _rafId: number | null = null;
 
@@ -291,10 +292,13 @@ export class AdOverlayElement extends LitElement {
     this._candidates = [];
     this._candidateIndex = 0;
     this._registrar.unregisterAll();
-    try {
-      SpatialNavigation.removeFocusable({ focusKey: FOCUS_KEY_ROOT });
-    } catch {
-      // noop
+    if (this._focusRootRegistered) {
+      this._focusRootRegistered = false;
+      try {
+        SpatialNavigation.removeFocusable({ focusKey: FOCUS_KEY_ROOT });
+      } catch {
+        // noop
+      }
     }
     if (this._keyHandler) {
       window.removeEventListener('keydown', this._keyHandler, true);
@@ -437,6 +441,12 @@ export class AdOverlayElement extends LitElement {
   }
 
   private installKeyHandler() {
+    // startPlayback puede correr dos veces (rotación VAST vía rAF): sin
+    // remover el anterior quedaba un listener global huérfano por anuncio.
+    if (this._keyHandler) {
+      window.removeEventListener('keydown', this._keyHandler, true);
+      this._keyHandler = null;
+    }
     this._keyHandler = (e: KeyboardEvent) => {
       if (!this._ad) return;
       if (e.key === 'm' || e.key === 'M') {
@@ -447,8 +457,11 @@ export class AdOverlayElement extends LitElement {
   }
 
   private _syncFocusables() {
-    // 1. Asegurar contenedor raíz registrado como boundary en SpatialNavigation
-    try {
+    // 1. Contenedor raíz como boundary en SpatialNavigation. addFocusable
+    // no lanza si ya existe (sobrescribe y re-mide layout), así que el
+    // try/catch nunca cortaba el re-registro en cada sync: guard explícito.
+    if (!this._focusRootRegistered) {
+      this._focusRootRegistered = true;
       SpatialNavigation.addFocusable({
         focusKey: FOCUS_KEY_ROOT,
         parentFocusKey: PARENT_FOCUS_KEY,
@@ -458,8 +471,6 @@ export class AdOverlayElement extends LitElement {
         onUpdateFocus: () => {},
         onUpdateHasFocusedChild: () => {},
       });
-    } catch {
-      // Si ya está registrado
     }
 
     // 2. Limpiar focusables previos

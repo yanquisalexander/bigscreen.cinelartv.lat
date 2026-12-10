@@ -54,6 +54,12 @@
   const OVERSCAN = 2;
   const registrar = new FocusableRegistrar();
   let renderedKeys: string[] = [];
+  // Mapas id→ítem/índice reconstruidos en cada sync: los closures de foco
+  // resolvían con findIndex/find sobre toda la fila en cada tecla.
+  let indexByItemId = new Map<string, number>();
+  let itemById = new Map<string, ContentItem>();
+  let focusedCardEl: HTMLElement | null = null;
+  let rawViewportWidth = 0;
 
   // ── Métricas predichas para el primer render ─────────────────────────────
   // Antes itemWidth/itemGap arrancaban en 0: todas las cards se montaban
@@ -134,7 +140,15 @@
   function computeMetrics() {
     if (!viewportEl) return;
     const firstMeasurement = !metricsMeasured;
-    remSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    // ResizeObserver + TV_SCALE_EVENT pueden disparar sin cambios reales:
+    // la medición completa inserta un div, fuerza layout y lee estilos.
+    const rawW = viewportEl.clientWidth;
+    const remNow = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    if (!firstMeasurement && rawW > 0 && rawW === rawViewportWidth && remNow === remSize && itemWidth > 0) {
+      return;
+    }
+    rawViewportWidth = rawW;
+    remSize = remNow;
 
     const temp = document.createElement('div');
     temp.style.cssText =
@@ -195,6 +209,8 @@
   let rowHasFocus = false;
 
   function syncFocusables() {
+    indexByItemId = new Map(items.map((it, i) => [it.id, i]));
+    itemById = new Map(items.map((it) => [it.id, it]));
     if (!viewportEl) {
       for (const key of renderedKeys) registrar.unregister(key);
       renderedKeys = [];
@@ -219,11 +235,11 @@
           node: card,
           parentFocusKey,
           onEnterPress: () => {
-            const currentItem = items.find((candidate) => candidate.id === itemId);
+            const currentItem = itemById.get(itemId);
             if (currentItem) onCardEnterPress(currentItem);
           },
           onArrowPress: (direction: string) => {
-            const currentIndex = items.findIndex((candidate) => candidate.id === itemId);
+            const currentIndex = indexByItemId.get(itemId) ?? -1;
             if (currentIndex < 0) return true;
             if (direction === 'up' || direction === 'down') {
               return onCardArrowPress?.(direction, categoryIndex) ?? true;
@@ -244,9 +260,9 @@
             // El estado visual se gobierna solo con [data-focused] desde CSS:
             // cero writes inline por tecla y los tiers lite/standard se respetan.
             card.setAttribute('data-focused', 'true');
+            focusedCardEl = card;
             viewportEl?.setAttribute('data-focused-child', 'true');
-            const currentIndex = items.findIndex((candidate) => candidate.id === itemId);
-            const currentItem = currentIndex >= 0 ? items[currentIndex] : undefined;
+            const currentItem = itemById.get(itemId);
             if (!currentItem) return;
             const ambientUrl = resolveBackdrop(currentItem.images, currentItem.banner_resized ?? currentItem.banner, clientEndpoint, 'small');
             useAmbientStore.getState().setBackdropUrl(ambientUrl ?? null);
@@ -258,11 +274,13 @@
           },
           onBlur: () => {
             card.setAttribute('data-focused', 'false');
+            if (focusedCardEl === card) focusedCardEl = null;
+            // Al entrar otra card, su onFocus ya corrió en este mismo tick y
+            // focusedCardEl apunta a ella: sin querySelector por blur.
             setTimeout(() => {
-              if (viewportEl && !viewportEl.querySelector('.home-card[data-focused="true"]')) {
-                viewportEl.removeAttribute('data-focused-child');
-              }
-              if (viewportEl && !viewportEl.querySelector('.home-card[data-focused="true"]') && rowHasFocus) {
+              if (focusedCardEl) return;
+              viewportEl?.removeAttribute('data-focused-child');
+              if (rowHasFocus) {
                 rowHasFocus = false;
                 onUpdateHasFocusedChild?.(false);
               }
@@ -276,6 +294,17 @@
       if (!nextKeys.has(key)) registrar.unregister(key);
     }
     renderedKeys = Array.from(nextKeys);
+
+    // removeFocusable no invoca nuestro onBlur: si la card enfocada salió
+    // de la ventana virtualizada, limpiar el estado de foco de la fila.
+    if (focusedCardEl && !focusedCardEl.isConnected) {
+      focusedCardEl = null;
+      viewportEl.removeAttribute('data-focused-child');
+      if (rowHasFocus) {
+        rowHasFocus = false;
+        onUpdateHasFocusedChild?.(false);
+      }
+    }
   }
 
   function progressPercent(item: ContentItem): number {
@@ -489,7 +518,8 @@
     border-radius: clamp(0.5rem, 0.7vw, 0.625rem);
     border: 0.125rem solid transparent;
     transition: border-color var(--motion-fast) ease-out, transform var(--motion-base) var(--ease-out-expo), filter var(--motion-base) ease-out, box-shadow var(--motion-base) ease-out;
-    will-change: transform;
+    /* Sin will-change permanente: forzaba una capa de composición por
+       tarjeta visible (~10-15 capas) en WebViews con poca GPU. */
   }
 
   .home-card-thumb img {

@@ -40,16 +40,13 @@
     playSound = false,
   }: Props = $props();
 
-  let bannerPreloaded = false;
   const isRowVariant = $derived(variant === 'row');
   const isGridVariant = $derived(variant === 'grid');
 
   function handleCardFocus() {
-    if (!bannerPreloaded && bannerImage) {
-      bannerPreloaded = true;
-      const img = new Image();
-      img.src = bannerImage;
-    }
+    // Sin precarga propia: AmbientBackground ya carga (y decodifica) la
+    // misma imagen para el fondo; precargarla acá duplicaba decode+fetch
+    // en cada foco cuando ambas URLs coincidían.
     useAmbientStore.getState().setBackdropUrl(ambientImageUrl ?? bannerImage ?? null);
     onFocus?.();
   }
@@ -72,7 +69,7 @@
   {#snippet children({ focused })}
     <div
       class="w-full h-full"
-      style="will-change: width, transform; contain: layout paint;"
+      style="contain: layout paint;"
     >
       {#if isRowVariant && focused && bannerImage}
         <div class="relative w-full h-full bg-surface">

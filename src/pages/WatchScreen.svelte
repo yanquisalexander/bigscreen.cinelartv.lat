@@ -62,7 +62,6 @@
 
   import "@/components/tv/PlayerControlsElement";
   import "@/components/tv/FocusableElement";
-  import "@/components/tv/FocusableCardElement";
   import "@/components/tv/AdOverlayElement";
   import "@/components/tv/PromoBarElement";
 
@@ -558,9 +557,14 @@
       });
   }
 
+  // fetchData lee `tokens` (accessToken) para el request: si el effect lo
+  // rastrea, cada refresh de token re-lanza el GET de watch data a mitad de
+  // reproducción (resetea ping, contadores de buffer y watchData). La
+  // dependencia legítima es "hay token", no el objeto token: hasNativeToken
+  // es booleano y no cambia con un refresh, y untrack() corta el resto.
   $effect(() => {
-    if (contentId) {
-      fetchData();
+    if (contentId && hasNativeToken) {
+      untrack(() => fetchData());
     }
   });
 
@@ -625,9 +629,11 @@
     };
   });
 
-  // Progress reporting
+  // Progress reporting. La dependencia es "hay token" (booleana): leer el
+  // objeto `tokens` recreaba este intervalo en cada refresh de token, y el
+  // intervalo ya lee el accessToken vivo vía getState() en cada tick.
   $effect(() => {
-    if (!tokens || !contentId || !watchData) return;
+    if (!hasNativeToken || !contentId || !watchData) return;
 
     const cover = resolvePoster(watchData.content.images, watchData.content.cover_resized ?? watchData.content.cover, clientEndpoint) ?? undefined;
     const banner = resolveBackdrop(watchData.content.images, watchData.content.banner_resized ?? watchData.content.banner, clientEndpoint, "medium") ?? undefined;

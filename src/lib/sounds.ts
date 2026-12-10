@@ -45,11 +45,15 @@ export function playInteractionSound(kind: InteractionSound): void {
   if (!source) return;
 
   try {
-    const clone = source.cloneNode(true) as HTMLAudioElement;
-    clone.volume = SOUND_VOLUME[kind];
-    clone.play().catch(() => {});
+    // Reusar el elemento: clonar un HTMLAudioElement por pulsación creaba
+    // trabajo de GC y decoders en cada flecha. Reiniciar el mismo WAV
+    // corto (<150 ms) suena igual para un tick de foco.
+    if (source.readyState >= 2) source.currentTime = 0;
+    source.volume = SOUND_VOLUME[kind];
+    const playing = source.play() as Promise<void> | undefined;
+    playing?.catch(() => {});
   } catch {
-    // cloneNode puede fallar en WebView — degradar en silencio.
+    // play() puede fallar en WebView — degradar en silencio.
   }
 }
 

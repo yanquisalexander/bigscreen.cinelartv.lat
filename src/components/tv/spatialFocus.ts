@@ -23,8 +23,8 @@ export interface FocusableItem {
 
 /**
  * Centralizes the focusable registration logic that was previously
- * copy-pasted across EpisodesRailElement, PlayerSettingsElement and
- * AdOverlayElement. Keeps a single source of truth for the registered
+ * copy-pasted across the player custom elements.
+ * Keeps a single source of truth for the registered
  * keys so unregister is always complete and leak-free.
  */
 export class FocusableRegistrar {

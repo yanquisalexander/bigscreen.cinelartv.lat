@@ -112,6 +112,7 @@ export class PromoBarElement extends LitElement {
   `;
 
   @state() private _visible = false;
+  private _rootRegistered = false;
 
   connectedCallback() {
     super.connectedCallback();
@@ -168,7 +169,9 @@ export class PromoBarElement extends LitElement {
   private _syncFocusables() {
     // Register promo-bar as a focus boundary under watch-root so only
     // promo buttons are reachable while the bar is visible.
-    try {
+    // addFocusable no lanza si la key ya existe: guard explícito.
+    if (!this._rootRegistered) {
+      this._rootRegistered = true;
       SpatialNavigation.addFocusable({
         focusKey: PROMO_ROOT_KEY,
         parentFocusKey: PARENT_FOCUS_KEY,
@@ -179,8 +182,6 @@ export class PromoBarElement extends LitElement {
         onUpdateFocus: () => {},
         onUpdateHasFocusedChild: () => {},
       });
-    } catch {
-      // Already registered
     }
 
     // Children (tv-focusable promo-cta / promo-dismiss) self-register
@@ -188,6 +189,8 @@ export class PromoBarElement extends LitElement {
   }
 
   private _teardownFocusables() {
+    if (!this._rootRegistered) return;
+    this._rootRegistered = false;
     try {
       SpatialNavigation.removeFocusable({ focusKey: PROMO_ROOT_KEY });
     } catch {
